@@ -11,7 +11,8 @@ let
 
   setup = pkgs.writeText "android-setup.sh" (
     lib.concatLines (
-      lib.optional (
+      [ "settings put system accelerometer_rotation 0" ]
+      ++ lib.optional (
         config.time.timeZone != null
       ) "setprop persist.sys.timezone ${lib.escapeShellArg config.time.timeZone}"
       ++ map (
@@ -23,6 +24,12 @@ let
   apps = pkgs.writeText "android-apps" (
     lib.concatLines (map (apk: "${apk.packageName} ${toString apk.versionCode} ${apk}") cfg.apps)
   );
+
+  rotation = pkgs.writeShellApplication {
+    name = "waydroid-rotation";
+    runtimeInputs = [ waydroid ];
+    text = builtins.readFile ./rotation.sh;
+  };
 
   bridge = pkgs.writeShellApplication {
     name = "waydroid-bridge";
@@ -72,6 +79,13 @@ in
       APPS = apps;
     };
     serviceConfig.ExecStart = lib.getExe bridge;
+  };
+
+  systemd.services.waydroid-rotation = {
+    description = "Rotate Android with the device";
+    after = [ "waydroid-container.service" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig.ExecStart = lib.getExe rotation;
   };
 
   services.cage = {
