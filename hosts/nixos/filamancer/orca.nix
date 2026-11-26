@@ -119,6 +119,7 @@ let
 in
 {
   services.nginx.virtualHosts.${config.services.mainsail.hostName}.locations = {
+    "= /orca".return = "301 /orca/";
     "/orca/" = {
       alias = "${files}/";
       extraConfig = "autoindex on;";
