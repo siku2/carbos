@@ -1,6 +1,5 @@
 {
   config,
-  lib,
   pkgs,
   ...
 }:
@@ -19,15 +18,19 @@ let
     (str x)
   ];
 
-  user = name: inherits: {
+  # Orca only imports presets with a version and the settings id key of their
+  # kind.
+  user = idKey: name: inherits: {
     inherit name inherits;
+    version = "2.3.2";
     from = "User";
     instantiation = "true";
+    ${idKey} = if idKey == "filament_settings_id" then [ name ] else name;
   };
 
   # Orca takes every value as text, so numbers go through str.
   presets = {
-    printer = user printerName "MyKlipper 0.4 nozzle" // {
+    printer = user "printer_settings_id" printerName "MyKlipper 0.4 nozzle" // {
       type = "machine";
       nozzle_diameter = [ (str machine.nozzle) ];
       min_layer_height = [ (str (machine.nozzle * 0.2)) ];
@@ -67,7 +70,7 @@ let
       print_host_webui = url;
     };
 
-    filament = user filamentName "Generic PLA-CF @System" // {
+    filament = user "filament_settings_id" filamentName "Generic PLA-CF @System" // {
       type = "filament";
       compatible_printers = [ printerName ];
       filament_diameter = [ (str machine.filament) ];
@@ -88,7 +91,7 @@ let
     };
 
     # Speeds follow the vendor manual.
-    process = user processName "0.20mm Standard @MyKlipper" // {
+    process = user "print_settings_id" processName "0.20mm Standard @MyKlipper" // {
       type = "process";
       compatible_printers = [ printerName ];
       initial_layer_print_height = str (machine.nozzle * 0.5);
@@ -110,21 +113,36 @@ let
     };
   };
 
-  files = pkgs.linkFarm "orca-presets" (
-    lib.mapAttrsToList (kind: preset: {
-      name = "profi3dmaker-${kind}.json";
-      path = pkgs.writeText "profi3dmaker-${kind}.json" (builtins.toJSON preset);
-    }) presets
-  );
+  json = name: value: pkgs.writeText "${name}.json" (builtins.toJSON value);
+
+  # The layout Orca's "Export Preset Bundle" writes.
+  bundle = pkgs.runCommand "orca-presets" { nativeBuildInputs = [ pkgs.zip ]; } ''
+    mkdir -p bundle/printer bundle/filament bundle/process $out
+    cp ${json printerName presets.printer} "bundle/printer/${printerName}.json"
+    cp ${json filamentName presets.filament} "bundle/filament/${filamentName}.json"
+    cp ${json processName presets.process} "bundle/process/${processName}.json"
+    cp ${
+      json "bundle_structure" {
+        version = "";
+        bundle_id = "offline_${printerName}";
+        bundle_type = "printer config bundle";
+        printer_preset_name = printerName;
+        printer_config = [ "printer/${printerName}.json" ];
+        filament_config = [ "filament/${filamentName}.json" ];
+        process_config = [ "process/${processName}.json" ];
+      }
+    } bundle/bundle_structure.json
+    cd bundle
+    find . -exec touch -d @315532800 {} +
+    zip -X -r "$out/${printerName}.orca_printer" bundle_structure.json printer filament process
+  '';
 in
 {
   services.nginx.virtualHosts.${config.services.mainsail.hostName}.locations = {
     "= /orca".return = "301 /orca/";
     "/orca/" = {
-      alias = "${files}/";
+      alias = "${bundle}/";
       extraConfig = "autoindex on;";
     };
-    # Orca needs the certificate to trust uploads.
-    "= /orca/filamancer.pem".alias = config.services.mainsail.nginx.sslCertificate;
   };
 }
