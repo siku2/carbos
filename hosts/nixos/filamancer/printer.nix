@@ -108,7 +108,7 @@ in
         }
         // {
           endstop_pin = "!PG2";
-          position_endstop = "1.1";
+          position_endstop = "0";
           position_max = machine.height;
           homing_speed = 5;
         };
