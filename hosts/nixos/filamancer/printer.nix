@@ -171,6 +171,21 @@ in
       "fde4:82a1:9c3f:1::/64"
       "fe80::/10"
     ];
+    # The token belongs to the login-less HA user filamancer and lives in
+    # /var/lib/moonraker/moonraker.secrets.
+    settings."power printer" = {
+      type = "homeassistant";
+      protocol = "https";
+      address = "ha.bg12.ch";
+      port = 443;
+      device = "switch.bastelraum_bastelraum_3d_drucker";
+      token = "{secrets.home_assistant.token}";
+      on_when_job_queued = true;
+      locked_while_printing = true;
+      # The FTDI only shows up once the printer has power.
+      restart_klipper_when_powered = true;
+      restart_delay = 3;
+    };
   };
 
   # The module does not restart Moonraker when its config changes.
