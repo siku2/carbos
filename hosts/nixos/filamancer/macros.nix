@@ -58,8 +58,30 @@ in
         TURN_OFF_HEATERS
         M106 S0
         M84
+        UPDATE_DELAYED_GCODE ID=power_off_when_cool DURATION=30
       '';
     };
+
+    "gcode_macro POWER_OFF_WHEN_COOL" = {
+      description = "Switch the printer off once the nozzle is below 50 C";
+      gcode = lines ''
+        RESPOND MSG="Switching off once the nozzle is below 50 C"
+        UPDATE_DELAYED_GCODE ID=power_off_when_cool DURATION=1
+      '';
+    };
+
+    # Gives up when a print runs or a heater gets a target again.
+    "delayed_gcode power_off_when_cool".gcode = lines ''
+      {% if printer.print_stats.state in ["printing", "paused"] %}
+      {% elif printer.extruder.target > 0 or printer.heater_bed.target > 0 %}
+      RESPOND MSG="Auto power off cancelled, a heater is on"
+      {% elif printer.extruder.temperature < 50 %}
+      RESPOND MSG="Nozzle is cool, switching off"
+      {action_call_remote_method("set_device_power", device="printer", state="off")}
+      {% else %}
+      UPDATE_DELAYED_GCODE ID=power_off_when_cool DURATION=30
+      {% endif %}
+    '';
 
     "gcode_macro CANCEL_PRINT" = {
       description = "Cancel the print and turn everything off";

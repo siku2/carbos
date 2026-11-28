@@ -157,6 +157,7 @@ in
       force_move.enable_force_move = true;
       pause_resume = { };
       exclude_object = { };
+      respond = { };
     };
   };
 
