@@ -1,0 +1,12 @@
+diff --git a/data/configs/config_base b/data/configs/config_base
+index 99fd198..4cc1419 100644
+--- a/data/configs/config_base
++++ b/data/configs/config_base
+@@ -13,6 +13,7 @@ lxc.console.path = none
+ 
+ lxc.include = /var/lib/waydroid/lxc/waydroid/config_nodes
+ lxc.include = /var/lib/waydroid/lxc/waydroid/config_session
++lxc.include = /etc/waydroid-extra/lxc.conf
+ 
+ lxc.hook.post-stop = /dev/null
+ 

@@ -18,6 +18,19 @@ in
       description = "Android overlays to enable. Each one disables the others in its category.";
     };
 
+    inputDevices = mkOption {
+      type = types.attrsOf types.path;
+      default = { };
+      example = {
+        power = "/dev/input/by-path/platform-LNXPWRBN:00-event";
+      };
+      description = ''
+        Host input devices that Android reads directly, keyed by their name
+        in /dev/input. Use this for keys that the Wayland session drops,
+        like the power button.
+      '';
+    };
+
     apps = mkOption {
       type = types.listOf types.package;
       default = [ ];

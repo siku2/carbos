@@ -29,6 +29,25 @@ let
     )
   );
 
+  initRc = pkgs.writeText "carbos.rc" (
+    lib.concatLines (
+      [
+        "on init"
+        # LXC creates the directory for the bind mounts, but the hwcomposer
+        # needs to add its input pipes there.
+        "    chown system input /dev/input"
+      ]
+      ++ map (name: "    chown system input /dev/input/${name}") (lib.attrNames cfg.inputDevices)
+    )
+  );
+
+  # Waydroid layers this over the image's / and /vendor.
+  overlay = pkgs.runCommand "waydroid-overlay" { } ''
+    install -Dm644 ${initRc} $out/vendor/etc/init/carbos.rc
+    install -Dm644 ${./init.lineage-system_ext.rc} \
+      $out/system/system_ext/etc/init/init.lineage-system_ext.rc
+  '';
+
   apps = pkgs.writeText "android-apps" (
     lib.concatLines (map (apk: "${apk.packageName} ${toString apk.versionCode} ${apk}") cfg.apps)
   );
@@ -71,11 +90,21 @@ in
       patches = old.patches or [ ] ++ [
         # Android's power menu acts on the host, not just the container.
         ./host-power.patch
+        ./lxc-include.patch
       ];
     });
   };
 
-  environment.etc."waydroid-extra/images".source = images;
+  environment.etc = {
+    "waydroid-extra/images".source = images;
+    "waydroid-extra/lxc.conf".text = lib.concatLines (
+      lib.mapAttrsToList (
+        name: device: "lxc.mount.entry = ${device} dev/input/${name} none bind,create=file,optional 0 0"
+      ) cfg.inputDevices
+    );
+  };
+
+  systemd.tmpfiles.rules = [ "L+ /var/lib/waydroid/overlay - - - - ${overlay}" ];
 
   systemd.services.waydroid-init = {
     description = "Initialize Waydroid with the pinned images";
@@ -87,10 +116,11 @@ in
       RemainAfterExit = true;
     };
     script = ''
+      # The LXC config is only written on init, so redo it when Waydroid changes.
       stamp=/var/lib/waydroid/carbos-images
-      if [[ $(cat "$stamp" 2>/dev/null) != ${images} ]]; then
+      if [[ $(cat "$stamp" 2>/dev/null) != "${images} ${waydroid}" ]]; then
         waydroid init -f
-        echo ${images} >"$stamp"
+        echo "${images} ${waydroid}" >"$stamp"
       fi
     '';
   };
