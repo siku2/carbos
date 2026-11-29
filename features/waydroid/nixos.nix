@@ -15,6 +15,10 @@ let
         "settings put system accelerometer_rotation 0"
         # Otherwise Waydroid can freeze the container when Android sleeps.
         "setprop persist.waydroid.suspend false"
+        # Waydroid skips the screen timeout, but Android still sleeps when it
+        # fails to start a disabled screensaver.
+        "settings put secure screensaver_enabled 0"
+        "settings put secure screensaver_activate_on_sleep 1"
       ]
       ++ lib.optional (
         config.time.timeZone != null
