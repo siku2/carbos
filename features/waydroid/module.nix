@@ -31,6 +31,13 @@ in
       '';
     };
 
+    backlight = mkOption {
+      type = types.nullOr types.path;
+      default = null;
+      example = "/sys/class/backlight/intel_backlight";
+      description = "Host backlight that Android's brightness and screen state drive.";
+    };
+
     apps = mkOption {
       type = types.listOf types.package;
       default = [ ];

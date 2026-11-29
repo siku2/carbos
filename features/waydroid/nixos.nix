@@ -41,8 +41,12 @@ let
     )
   );
 
-  # Waydroid layers this over the image's / and /vendor.
+  # Waydroid layers this over the image's / and /vendor. Android cannot follow
+  # links into the Nix store, so everything is copied.
   overlay = pkgs.runCommand "waydroid-overlay" { } ''
+    mkdir $out
+    ${lib.optionalString (cfg.backlight != null) "cp -r ${pkgs.waydroid-lights}/. $out"}
+    chmod -R u+w $out
     install -Dm644 ${initRc} $out/vendor/etc/init/carbos.rc
     install -Dm644 ${./init.lineage-system_ext.rc} \
       $out/system/system_ext/etc/init/init.lineage-system_ext.rc
@@ -56,18 +60,6 @@ let
     name = "waydroid-rotation";
     runtimeInputs = [ waydroid ];
     text = builtins.readFile ./rotation.sh;
-  };
-
-  screen = pkgs.writeShellApplication {
-    name = "waydroid-screen";
-    runtimeInputs = [
-      waydroid
-      pkgs.coreutils
-      pkgs.gawk
-      pkgs.procps
-      pkgs.systemd
-    ];
-    text = builtins.readFile ./screen.sh;
   };
 
   bridge = pkgs.writeShellApplication {
@@ -101,6 +93,10 @@ in
       lib.mapAttrsToList (
         name: device: "lxc.mount.entry = ${device} dev/input/${name} none bind,create=file,optional 0 0"
       ) cfg.inputDevices
+      # The container sees /sys read-only.
+      ++ lib.optional (
+        cfg.backlight != null
+      ) "lxc.mount.entry = ${cfg.backlight} dev/backlight none bind,create=dir 0 0"
     );
   };
 
@@ -143,12 +139,10 @@ in
     serviceConfig.ExecStart = lib.getExe rotation;
   };
 
-  systemd.services.waydroid-screen = {
-    description = "Drive the backlight from Android";
-    after = [ "waydroid-container.service" ];
-    wantedBy = [ "multi-user.target" ];
-    serviceConfig.ExecStart = lib.getExe screen;
-  };
+  # Android may leave the panel dark when it stops.
+  systemd.services.waydroid-container.serviceConfig.ExecStopPost = lib.mkIf (
+    cfg.backlight != null
+  ) "${pkgs.runtimeShell} -c 'echo 0 >${cfg.backlight}/bl_power'";
 
   services.cage = {
     enable = true;
