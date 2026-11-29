@@ -1,0 +1,16 @@
+diff --git a/tools/services/hardware_manager.py b/tools/services/hardware_manager.py
+index 072df41..f69a565 100644
+--- a/tools/services/hardware_manager.py
++++ b/tools/services/hardware_manager.py
+@@ -53,10 +53,7 @@ def start(args):
+             time.sleep(1)
+             tries += 1
+ 
+-        if is_reboot:
+-            helpers.lxc.start(args)
+-        else:
+-            tools.actions.container_manager.stop(args)
++        tools.helpers.run.user(args, ["systemctl", "reboot" if is_reboot else "poweroff"])
+ 
+     def service_thread():
+         while not stopping:

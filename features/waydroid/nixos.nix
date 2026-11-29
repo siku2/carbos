@@ -67,7 +67,12 @@ in
   virtualisation.waydroid = {
     enable = true;
     # The default network script needs the legacy ip_tables module.
-    package = pkgs.waydroid-nftables;
+    package = pkgs.waydroid-nftables.overrideAttrs (old: {
+      patches = old.patches or [ ] ++ [
+        # Android's power menu acts on the host, not just the container.
+        ./host-power.patch
+      ];
+    });
   };
 
   environment.etc."waydroid-extra/images".source = images;
