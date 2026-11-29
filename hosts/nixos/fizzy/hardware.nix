@@ -27,4 +27,10 @@
     evdev:atkbd:dmi:bvn*:bvr*:bd*:svnPanasonicCorporation:pnFZM1*:*
      KEYBOARD_KEY_db=homepage
   '';
+
+  # The firmware sends a virtual switch event while entering hibernation,
+  # which counts as a wakeup and aborts it.
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="platform", KERNEL=="INT33D6:00", ATTR{power/wakeup}="disabled"
+  '';
 }

@@ -56,4 +56,12 @@ in
       };
     };
   };
+
+  # Holds the hibernation image. zram stays the swap in normal use.
+  swapDevices = [
+    {
+      device = "/var/lib/swapfile";
+      size = 6 * 1024;
+    }
+  ];
 }
