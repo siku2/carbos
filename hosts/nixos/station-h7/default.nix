@@ -8,6 +8,7 @@
     inputs.chaotic.nixosModules.default
     ./audio.nix
     ./cooling.nix
+    ./debug-probes.nix
     ./disk.nix
     ./firmware.nix
     ./gaming.nix
