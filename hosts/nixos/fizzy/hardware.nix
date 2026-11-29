@@ -3,6 +3,8 @@
   nixpkgs.hostPlatform = "x86_64-linux";
 
   boot.loader = {
+    # Hold space while booting to show the menu.
+    timeout = 0;
     systemd-boot = {
       enable = true;
       configurationLimit = 20;
