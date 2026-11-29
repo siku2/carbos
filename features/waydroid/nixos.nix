@@ -11,7 +11,11 @@ let
 
   setup = pkgs.writeText "android-setup.sh" (
     lib.concatLines (
-      [ "settings put system accelerometer_rotation 0" ]
+      [
+        "settings put system accelerometer_rotation 0"
+        # Otherwise Waydroid can freeze the container when Android sleeps.
+        "setprop persist.waydroid.suspend false"
+      ]
       ++ lib.optional (
         config.time.timeZone != null
       ) "setprop persist.sys.timezone ${lib.escapeShellArg config.time.timeZone}"
@@ -29,6 +33,18 @@ let
     name = "waydroid-rotation";
     runtimeInputs = [ waydroid ];
     text = builtins.readFile ./rotation.sh;
+  };
+
+  screen = pkgs.writeShellApplication {
+    name = "waydroid-screen";
+    runtimeInputs = [
+      waydroid
+      pkgs.coreutils
+      pkgs.gawk
+      pkgs.procps
+      pkgs.systemd
+    ];
+    text = builtins.readFile ./screen.sh;
   };
 
   bridge = pkgs.writeShellApplication {
@@ -86,6 +102,13 @@ in
     after = [ "waydroid-container.service" ];
     wantedBy = [ "multi-user.target" ];
     serviceConfig.ExecStart = lib.getExe rotation;
+  };
+
+  systemd.services.waydroid-screen = {
+    description = "Drive the backlight from Android";
+    after = [ "waydroid-container.service" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig.ExecStart = lib.getExe screen;
   };
 
   services.cage = {
