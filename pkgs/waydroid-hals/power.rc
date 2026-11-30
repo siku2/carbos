@@ -1,0 +1,4 @@
+service vendor.power-waydroid /vendor/bin/hw/android.hardware.power-service.waydroid /dev/waydroid-sleep
+    class hal
+    user system
+    group system

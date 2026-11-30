@@ -45,7 +45,7 @@ let
   # links into the Nix store, so everything is copied.
   overlay = pkgs.runCommand "waydroid-overlay" { } ''
     mkdir $out
-    ${lib.optionalString (cfg.backlight != null) "cp -r ${pkgs.waydroid-lights}/. $out"}
+    ${lib.optionalString (cfg.backlight != null) "cp -r ${pkgs.waydroid-hals}/lights/. $out"}
     chmod -R u+w $out
     install -Dm644 ${initRc} $out/vendor/etc/init/carbos.rc
     install -Dm644 ${./init.lineage-system_ext.rc} \
