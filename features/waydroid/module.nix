@@ -38,6 +38,16 @@ in
       description = "Host backlight that Android's brightness and screen state drive.";
     };
 
+    suspend = {
+      enable = lib.mkEnableOption "suspending the host while Android's screen is off on battery";
+
+      delay = mkOption {
+        type = types.ints.positive;
+        default = 30;
+        description = "Seconds the screen stays off before the host suspends.";
+      };
+    };
+
     apps = mkOption {
       type = types.listOf types.package;
       default = [ ];

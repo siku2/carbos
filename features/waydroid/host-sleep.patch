@@ -1,0 +1,237 @@
+diff --git a/tools/actions/container_manager.py b/tools/actions/container_manager.py
+index 6e088bb..871470f 100644
+--- a/tools/actions/container_manager.py
++++ b/tools/actions/container_manager.py
+@@ -201,6 +201,8 @@ def do_start(args, session):
+     # Set permissions
+     set_permissions(args)
+ 
++    services.sleep_manager.start(args)
++
+     # Create session-specific LXC config file
+     helpers.lxc.generate_session_lxc_config(args, session)
+     # Backwards compatibility
+@@ -228,6 +230,7 @@ def stop(args, quit_session=True):
+ 
+     try:
+         services.hardware_manager.stop(args)
++        services.sleep_manager.stop(args)
+         status = helpers.lxc.status(args)
+         if status != "STOPPED":
+             helpers.lxc.stop(args)
+diff --git a/tools/helpers/lxc.py b/tools/helpers/lxc.py
+index 1b6ff49..369fb6a 100644
+--- a/tools/helpers/lxc.py
++++ b/tools/helpers/lxc.py
+@@ -209,6 +209,9 @@ def generate_session_lxc_config(args, session):
+     if not make_entry(session["waydroid_data"], "data", options="rbind 0 0"):
+         raise OSError("Failed to bind userdata")
+ 
++    for src, dist in getattr(args, "extra_mounts", []):
++        add_node_entry(nodes, src, dist, "none", "bind,create=file 0 0", False)
++
+     lxc_path = tools.config.defaults["lxc"] + "/waydroid"
+     config_nodes_tmp_path = args.work + "/config_session"
+     with open(config_nodes_tmp_path, "w") as f:
+diff --git a/tools/services/__init__.py b/tools/services/__init__.py
+index 57d1032..9491488 100644
+--- a/tools/services/__init__.py
++++ b/tools/services/__init__.py
+@@ -3,4 +3,5 @@
+ from tools.services.user_manager import start, stop
+ from tools.services.clipboard_manager import start, stop
+ from tools.services.hardware_manager import start, stop
++from tools.services.sleep_manager import start, stop
+ from tools.services.notification_manager import start, stop
+diff --git a/tools/services/sleep_manager.py b/tools/services/sleep_manager.py
+new file mode 100644
+index 0000000..8df0f97
+--- /dev/null
++++ b/tools/services/sleep_manager.py
+@@ -0,0 +1,186 @@
++# SPDX-License-Identifier: GPL-3.0-or-later
++# Suspends the host while Android's screen is off on battery. Android's power
++# HAL reports the screen state over a datagram socket.
++import fcntl
++from contextlib import suppress
++import glob
++import logging
++import os
++import shlex
++import socket
++import struct
++import subprocess
++import time
++import dbus
++from gi.repository import GLib
++
++SOCKET = "/run/waydroid-sleep"
++CONTAINER_SOCKET = "dev/waydroid-sleep"
++CONTAINER_WAKE = "dev/input/wake"
++
++# ACPI power buttons count a wakeup when they wake the system. Every resume
++# also sends KEY_WAKEUP from them, so Android cannot tell on its own.
++BUTTONS = ("LNXPWRBN", "PNP0C0C")
++
++UI_SET_EVBIT = 0x40045564
++UI_SET_KEYBIT = 0x40045565
++UI_DEV_SETUP = 0x405c5503
++UI_DEV_CREATE = 0x5501
++UI_DEV_DESTROY = 0x5502
++UI_GET_SYSNAME = 0x8040552c
++EV_SYN = 0
++EV_KEY = 1
++KEY_WAKEUP = 143
++BUS_VIRTUAL = 6
++
++state = None
++
++
++class State:
++    def __init__(self, command, delay):
++        self.command = command
++        self.delay = delay
++        self.interactive = True
++        self.timer = None
++        self.buttons = 0
++        self.socket = None
++        self.socket_watch = None
++        self.uinput = None
++        self.match = None
++
++
++def button_wakeups():
++    count = 0
++    for source in glob.glob("/sys/class/wakeup/*"):
++        with open(source + "/name") as f:
++            if not f.read().startswith(BUTTONS):
++                continue
++        with open(source + "/event_count") as f:
++            count += int(f.read())
++    return count
++
++
++def on_battery():
++    battery = False
++    for supply in glob.glob("/sys/class/power_supply/*"):
++        try:
++            with open(supply + "/type") as f:
++                kind = f.read().strip()
++            if kind == "Battery":
++                battery = True
++            elif kind == "Mains":
++                with open(supply + "/online") as f:
++                    if f.read().strip() == "1":
++                        return False
++        except OSError:
++            continue
++    return battery
++
++
++def create_wake_device():
++    fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK | os.O_CLOEXEC)
++    fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
++    fcntl.ioctl(fd, UI_SET_KEYBIT, KEY_WAKEUP)
++    setup = struct.pack("HHHH80sI", BUS_VIRTUAL, 0, 0, 0, b"Waydroid wake", 0)
++    fcntl.ioctl(fd, UI_DEV_SETUP, setup)
++    fcntl.ioctl(fd, UI_DEV_CREATE)
++    name = fcntl.ioctl(fd, UI_GET_SYSNAME, bytes(64)).split(b"\0")[0].decode()
++    for _ in range(50):
++        nodes = glob.glob("/sys/devices/virtual/input/{}/event*".format(name))
++        if nodes:
++            return fd, "/dev/input/" + os.path.basename(nodes[0])
++        time.sleep(0.02)
++    os.close(fd)
++    raise OSError("uinput device {} has no event node".format(name))
++
++
++def wake():
++    logging.info("Waking Android after the power button woke the host")
++    now = time.time()
++    seconds, micros = int(now), int((now % 1) * 1000000)
++    events = b"".join(struct.pack("llHHi", seconds, micros, *event) for event in [
++        (EV_KEY, KEY_WAKEUP, 1), (EV_SYN, 0, 0),
++        (EV_KEY, KEY_WAKEUP, 0), (EV_SYN, 0, 0)])
++    os.write(state.uinput, events)
++
++
++def disarm():
++    if state.timer is not None:
++        GLib.source_remove(state.timer)
++        state.timer = None
++
++
++def arm():
++    if state.timer is None:
++        state.timer = GLib.timeout_add_seconds(state.delay, on_timeout)
++
++
++def on_timeout():
++    if state.interactive:
++        state.timer = None
++        return False
++    if not on_battery():
++        return True
++    logging.info("Android's screen is off on battery, suspending the host")
++    state.timer = None
++    subprocess.Popen(state.command)
++    return False
++
++
++def on_message(fd, condition):
++    data = state.socket.recv(16)
++    state.interactive = data.startswith(b"1")
++    if state.interactive:
++        disarm()
++    else:
++        arm()
++    return True
++
++
++def on_prepare_for_sleep(start):
++    if start:
++        disarm()
++        state.buttons = button_wakeups()
++    elif button_wakeups() != state.buttons:
++        wake()
++    elif not state.interactive:
++        # Probably an Android alarm, let it finish and sleep again.
++        arm()
++
++
++def start(args):
++    global state
++    command = os.environ.get("WAYDROID_SLEEP_COMMAND")
++    if not command or state is not None:
++        return
++    state = State(shlex.split(command), int(os.environ.get("WAYDROID_SLEEP_DELAY", "30")))
++
++    with suppress(FileNotFoundError):
++        os.unlink(SOCKET)
++    state.socket = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_CLOEXEC)
++    state.socket.bind(SOCKET)
++    os.chmod(SOCKET, 0o666)
++    state.socket_watch = GLib.io_add_watch(state.socket.fileno(), GLib.IO_IN, on_message)
++
++    state.uinput, node = create_wake_device()
++    args.extra_mounts = [(SOCKET, CONTAINER_SOCKET), (node, CONTAINER_WAKE)]
++
++    state.match = dbus.SystemBus().add_signal_receiver(
++        on_prepare_for_sleep, signal_name="PrepareForSleep",
++        dbus_interface="org.freedesktop.login1.Manager", bus_name="org.freedesktop.login1")
++
++
++def stop(args):
++    global state
++    if state is None:
++        return
++    disarm()
++    state.match.remove()
++    GLib.source_remove(state.socket_watch)
++    state.socket.close()
++    with suppress(FileNotFoundError):
++        os.unlink(SOCKET)
++    fcntl.ioctl(state.uinput, UI_DEV_DESTROY)
++    os.close(state.uinput)
++    args.extra_mounts = []
++    state = None

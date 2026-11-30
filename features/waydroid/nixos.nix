@@ -37,19 +37,30 @@ let
         # needs to add its input pipes there.
         "    chown system input /dev/input"
       ]
-      ++ map (name: "    chown system input /dev/input/${name}") (lib.attrNames cfg.inputDevices)
+      ++ map (name: "    chown system input /dev/input/${name}") (
+        lib.attrNames cfg.inputDevices ++ lib.optional cfg.suspend.enable "wake"
+      )
     )
   );
+
+  halTrees =
+    lib.optional (cfg.backlight != null) "${pkgs.waydroid-hals}/lights"
+    ++ lib.optional cfg.suspend.enable "${pkgs.waydroid-hals}/power";
 
   # Waydroid layers this over the image's / and /vendor. Android cannot follow
   # links into the Nix store, so everything is copied.
   overlay = pkgs.runCommand "waydroid-overlay" { } ''
     mkdir $out
-    ${lib.optionalString (cfg.backlight != null) "cp -r ${pkgs.waydroid-hals}/lights/. $out"}
-    chmod -R u+w $out
+    for hal in ${toString halTrees}; do
+      cp -r $hal/. $out
+      chmod -R u+w $out
+    done
     install -Dm644 ${initRc} $out/vendor/etc/init/carbos.rc
     install -Dm644 ${./init.lineage-system_ext.rc} \
       $out/system/system_ext/etc/init/init.lineage-system_ext.rc
+    # ACPI power buttons send KEY_WAKEUP on every resume. The host decides
+    # whether Android wakes up.
+    install -Dm644 ${./Power_Button.kl} $out/vendor/usr/keylayout/Power_Button.kl
   '';
 
   apps = pkgs.writeText "android-apps" (
@@ -82,6 +93,7 @@ in
       patches = old.patches or [ ] ++ [
         # Android's power menu acts on the host, not just the container.
         ./host-power.patch
+        ./host-sleep.patch
         ./lxc-include.patch
       ];
     });
@@ -139,10 +151,16 @@ in
     serviceConfig.ExecStart = lib.getExe rotation;
   };
 
-  # Android may leave the panel dark when it stops.
-  systemd.services.waydroid-container.serviceConfig.ExecStopPost = lib.mkIf (
-    cfg.backlight != null
-  ) "${pkgs.runtimeShell} -c 'echo 0 >${cfg.backlight}/bl_power'";
+  systemd.services.waydroid-container = {
+    environment = lib.mkIf cfg.suspend.enable {
+      WAYDROID_SLEEP_COMMAND = "systemctl suspend-then-hibernate";
+      WAYDROID_SLEEP_DELAY = toString cfg.suspend.delay;
+    };
+    # Android may leave the panel dark when it stops.
+    serviceConfig.ExecStopPost = lib.mkIf (
+      cfg.backlight != null
+    ) "${pkgs.runtimeShell} -c 'echo 0 >${cfg.backlight}/bl_power'";
+  };
 
   services.cage = {
     enable = true;
