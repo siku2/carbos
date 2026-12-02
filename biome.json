@@ -15,5 +15,17 @@
   },
   "files": {
     "includes": ["**", "!**/*.varlink.ts"]
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["**/pkgs/vencord/plugins/**"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noUselessEscapeInRegex": "off"
+          }
+        }
+      }
+    }
+  ]
 }
