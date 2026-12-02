@@ -8,6 +8,7 @@
 
   # Vesktop instead of the official client: it can share audio on Wayland.
   carbos.vesktop = {
+    plugins.ActivityLog.enable = true;
     plugins.VoiceCallBridge.enable = true;
     # The mic chain already cleans up the voice.
     inputProfile = "STUDIO";
