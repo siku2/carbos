@@ -3,7 +3,11 @@ import { Logger } from "@utils/Logger";
 import definePlugin from "@utils/types";
 import { UserStore } from "@webpack/common";
 import { sessions, sources } from "./discord.ts";
+import { publish } from "./feed.ts";
 import { ActivityLog, type Entry, isSnapshot } from "./log.ts";
+import { path, renderNavItem, renderTitleIcon, title } from "./nav.tsx";
+import { renderPage } from "./page.tsx";
+import style from "./styles.css?managed";
 
 const logger = new Logger("ActivityLog");
 
@@ -35,6 +39,7 @@ function observe(force = false): void {
     logger.error("Could not read the sessions", error);
     return;
   }
+  if (changed) publish(log.entries);
   if (changed || force) save();
 }
 
@@ -77,6 +82,42 @@ export default definePlugin({
   description:
     "Logs when you and your friends are in voice channels and playing games.",
   authors: [{ name: "siku2", id: 0n }],
+  managedStyle: style,
+
+  // All in the module that lays out the app around its routes.
+  patches: [
+    {
+      find: '"PrivateChannels.ICYMIButton"',
+      replacement: [
+        // The routes that render inside the app layout.
+        {
+          match: /\i\.\i\.QUEST_HOME,(?=\i\.\i\.QUEST_BAR_PREVIEW,)/,
+          replace: `$&${JSON.stringify(path)},`,
+        },
+        // The page in the content area.
+        {
+          match: /\(0,(\i\.jsx)\)\((\i\.\i),\{path:\i\.\i\.QUEST_HOME,render:/,
+          replace: `(0,$1)($2,{path:${JSON.stringify(path)},render:$self.renderPage,disableTrack:!0}),$&`,
+        },
+        // The item below Friends in the DM sidebar.
+        {
+          match:
+            /\(0,\i\.jsx\)\(\i,\{selected:(\i)===\i\.\i\.FRIENDS\},"friends"\)/,
+          replace: "$&,$self.renderNavItem($1)",
+        },
+        // The location shown in the title bar.
+        {
+          match:
+            /(\i)\.pathname\.startsWith\(\i\.\i\.QUEST_HOME\)\?\((\i)=[^,]+,(\i)=/,
+          replace: `$1.pathname.startsWith(${JSON.stringify(path)})?($2=${JSON.stringify(title)},$3=$self.renderTitleIcon()):$&`,
+        },
+      ],
+    },
+  ],
+
+  renderPage,
+  renderNavItem,
+  renderTitleIcon,
 
   flux: {
     CONNECTION_OPEN: connect,
@@ -97,6 +138,7 @@ export default definePlugin({
       (loaded) => {
         if (!running) return;
         log = loaded;
+        publish(log.entries);
         for (const source of sources()) source.addChangeListener(schedule);
         heartbeat = setInterval(() => observe(true), heartbeatInterval);
         schedule();
@@ -115,5 +157,6 @@ export default definePlugin({
     heartbeat = undefined;
     batch = undefined;
     log = undefined;
+    publish([]);
   },
 });

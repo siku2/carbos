@@ -1,0 +1,223 @@
+.vc-activity-log-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--background-base-lower);
+}
+
+.vc-activity-log-content {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 0 24px 24px;
+}
+
+.vc-activity-log-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 16px 0 8px;
+  background: var(--background-base-lower);
+}
+
+.vc-activity-log-kinds {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--background-mod-subtle);
+}
+
+.vc-activity-log-kind,
+.vc-activity-log-people {
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.vc-activity-log-kind {
+  padding: 4px 12px;
+}
+
+.vc-activity-log-kind:hover,
+.vc-activity-log-people:hover {
+  color: var(--text-default);
+}
+
+.vc-activity-log-kind.vc-activity-log-selected {
+  background: var(--background-mod-strong);
+  color: var(--text-strong);
+}
+
+.vc-activity-log-people {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--background-mod-subtle);
+}
+
+.vc-activity-log-people-avatars {
+  display: flex;
+}
+
+.vc-activity-log-people-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--background-base-lower);
+}
+
+.vc-activity-log-people-avatar + .vc-activity-log-people-avatar {
+  margin-left: -6px;
+}
+
+.vc-activity-log-day {
+  position: sticky;
+  top: 52px;
+  z-index: 1;
+  margin: 0;
+  padding: 12px 8px 6px;
+  background: var(--background-base-lower);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.vc-activity-log-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 8px;
+}
+
+.vc-activity-log-row:hover {
+  background: var(--background-mod-subtle);
+}
+
+.vc-activity-log-avatar {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+
+.vc-activity-log-avatar > img {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.vc-activity-log-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--background-base-lower);
+  color: var(--text-muted);
+}
+
+.vc-activity-log-live .vc-activity-log-badge {
+  color: var(--text-feedback-positive);
+}
+
+.vc-activity-log-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.vc-activity-log-line {
+  overflow: hidden;
+  color: var(--text-default);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-activity-log-name,
+.vc-activity-log-what {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.vc-activity-log-subject-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+  border-radius: 4px;
+  vertical-align: -2px;
+}
+
+.vc-activity-log-where,
+.vc-activity-log-range {
+  color: var(--text-muted);
+}
+
+.vc-activity-log-range {
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+.vc-activity-log-duration {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--background-mod-subtle);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-activity-log-live .vc-activity-log-duration {
+  color: var(--text-feedback-positive);
+}
+
+.vc-activity-log-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.vc-activity-log-empty {
+  margin-top: 48px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.vc-activity-log-avatar,
+.vc-activity-log-name {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.vc-activity-log-name:hover {
+  text-decoration: underline;
+}
+
+.vc-activity-log-people-menu img {
+  border-radius: 50%;
+}
+
+.vc-activity-log-people-menu-avatar {
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+}
