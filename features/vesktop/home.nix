@@ -9,6 +9,7 @@
     enableSplashScreen = false;
 
     plugins.YoutubeAdblock.enable = true;
+    noPromos.enable = true;
 
     # DMS renders it from the wallpaper colors.
     themes = [ "dank-discord.css" ];

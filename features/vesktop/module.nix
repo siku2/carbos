@@ -38,6 +38,12 @@ let
         enabled = true;
         profile = cfg.inputProfile;
       };
+    }
+    // lib.optionalAttrs cfg.noPromos.enable {
+      NoPromos = {
+        enabled = true;
+      }
+      // lib.removeAttrs cfg.noPromos [ "enable" ];
     };
 
   vencord =
@@ -113,6 +119,25 @@ in
       "STUDIO"
       "CUSTOM"
     ]) "The microphone input profile Discord switches to at startup.";
+
+    noPromos =
+      let
+        area =
+          description:
+          mkOption {
+            type = types.bool;
+            default = true;
+            inherit description;
+          };
+      in
+      {
+        enable = lib.mkEnableOption "the NoPromos plugin, which removes ads and upsells";
+        shop = area "Remove the Shop and its entry points.";
+        quests = area "Remove Quests, the quest bar and Orbs.";
+        nitro = area "Remove Nitro upsells and gift buttons.";
+        boosts = area "Remove Server Boost upsells.";
+        promotions = area "Remove promo banners, pop-ups, tips and the changelog DM bubble.";
+      };
   };
 
   config = {
