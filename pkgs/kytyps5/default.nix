@@ -133,14 +133,14 @@ let
 in
 clangStdenv.mkDerivation (finalAttrs: {
   pname = "kytyps5";
-  version = "0.3.0-unstable-2026-11-24";
+  version = "0.3.0-unstable-2026-11-30";
 
   src = fetchFromGitHub {
     owner = "KytyPS5";
     repo = "KytyPS5";
-    rev = "30781dcda029cbd669aa81337ac2902c9c3015d8";
+    rev = "86a5da13e483b4f7dd506f7a8332dc714fe66dca";
     fetchSubmodules = true;
-    hash = "sha256-ngxfojg9GZRr90Xrsk5wt28VPt3Z5BJEaV+64FWM7qg=";
+    hash = "sha256-FR+SGYddLiXry0ChUzhNj4R285v5zc0b/KBFUrjcYTo=";
   };
 
   patches = [

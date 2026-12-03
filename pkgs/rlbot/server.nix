@@ -6,11 +6,11 @@
 }:
 stdenv.mkDerivation (finalAttrs: {
   pname = "rlbot-server";
-  version = "5.0.0-rc18";
+  version = "5.0.1";
 
   src = fetchurl {
     url = "https://github.com/RLBot/core/releases/download/v${finalAttrs.version}/RLBotServer";
-    hash = "sha256-ZUk87Af/3atQjtyyLjlPew8wBC+hd33FikUFcSA+dgM=";
+    hash = "sha256-J+l1ixJpcJ6415VI2QHwUnETk7fOQ/VbCvj7NEe8xKo=";
     executable = true;
   };
 

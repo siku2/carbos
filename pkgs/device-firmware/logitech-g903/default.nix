@@ -16,8 +16,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   version = "07.02.13";
 
   src = fetchurl {
-    url = "https://updates.ghub.logitechg.com/depots/5af237fa-bef0-482a-a13f-23d5d1b1ac55/g903_dfu.depot";
-    hash = "sha256-XsxemRGJpfC14tt+UXqqaOIyC1bUGRHqa3E+mWPIy74=";
+    url = "https://updates.ghub.logitechg.com/depots/d44ee3fc-e726-4f3e-9e4c-0a678fa11cf4/g903_dfu.depot";
+    hash = "sha256-YI7piczPOPNo59B28dsWUeNH0rXhkmSzD2rXXACx8Wg=";
   };
 
   nativeBuildInputs = [

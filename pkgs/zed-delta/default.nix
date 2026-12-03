@@ -11,11 +11,11 @@
 
 stdenvNoCC.mkDerivation rec {
   pname = "zed-delta";
-  version = "0.28.4";
+  version = "0.30.0";
 
   src = fetchurl {
     url = "https://releases.delta.dev/releases/stable/${version}/macos/aarch64/Delta.app.zip";
-    hash = "sha256-thLponF2Vwx5KmJeLqNXjy6Hjq6kpYijJOepJedQl9Y=";
+    hash = "sha256-Xp4PbeN4vZw6S708PZFK4pJBA0xMC9BMJWwySolAImo=";
   };
 
   nativeBuildInputs = [ unzip ];

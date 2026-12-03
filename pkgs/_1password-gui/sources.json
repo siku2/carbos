@@ -1,15 +1,15 @@
 {
   "darwin": {
-    "version": "8.12.46",
+    "version": "8.12.48",
     "hashes": {
-      "aarch64": "sha256-f0TuyualJAl0i6Xta5TWs4OUn2KOLMzT0eR5j6MEYfw="
+      "aarch64": "sha256-x8X1aaBIc9MrdB2C0BAWTu9eONDJLiC1ON3DLJbcStI="
     }
   },
   "linux": {
-    "version": "8.12.46",
+    "version": "8.12.48",
     "hashes": {
-      "x86_64": "sha256-lKNlo5JUJGMFbBWgcx+oVIxBDlFrvgLlmbeb03+bG8k=",
-      "aarch64": "sha256-/7vk9XsIdc5HPIXFdqHs8PVm6dZAVATJhj4+r7WvXkw="
+      "x86_64": "sha256-1KEy6qGqHd5tgTfMvlTzp3m/U8qnNQiCfjS4idA2yOI=",
+      "aarch64": "sha256-5fY30TmQotXyq7dV2HLUJRJPJhmIQB/dUpm+OthxbZ4="
     }
   }
 }
