@@ -201,11 +201,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796253373,
-        "narHash": "sha256-bR/exkoV1Me4EpASK6NvtytT7jyxT//nXe1rQCYN0uM=",
+        "lastModified": 1796256477,
+        "narHash": "sha256-iLWoPrpUAMAl3K0ZS/ecc4an1nME0rvfYHILTXeoF7Q=",
         "ref": "refs/heads/main",
-        "rev": "960312e7f89714d7b3448b503d3b92f2e240c0c7",
-        "revCount": 31,
+        "rev": "fe00ac71ca7953cf4708f348cde75919c3c740d0",
+        "revCount": 32,
         "type": "git",
         "url": "https://codeberg.org/inomotech/lux"
       },
