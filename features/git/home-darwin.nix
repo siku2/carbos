@@ -1,7 +1,3 @@
 {
-  programs.git = {
-    settings.credential.helper = "osxkeychain";
-
-    ignores = [ ".DS_Store" ];
-  };
+  programs.git.ignores = [ ".DS_Store" ];
 }
