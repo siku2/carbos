@@ -1,15 +1,29 @@
 { lib, pkgs, ... }:
 let
   inherit (pkgs.stdenv.hostPlatform) isDarwin;
+  oauthHelper = lib.getExe pkgs.git-credential-oauth;
+
+  forgejo = {
+    helper = oauthHelper;
+    # Default OAuth app that Gitea and Forgejo register for git-credential-oauth.
+    oauthClientId = "a4792ccc-144e-407e-86c9-5e7d8d9c3269";
+    oauthAuthURL = "/login/oauth/authorize";
+    oauthTokenURL = "/login/oauth/access_token";
+  };
 in
 {
   # Only gitFull ships the libsecret helper.
   programs.git.package = lib.mkIf (!isDarwin) pkgs.gitFull;
 
-  # The empty entry drops the osxkeychain helper set by the git package.
-  programs.git.settings.credential.helper = [
-    ""
-    (if isDarwin then "osxkeychain" else "libsecret")
-    (lib.getExe pkgs.git-credential-oauth)
-  ];
+  programs.git.settings.credential = {
+    # The empty entry drops the osxkeychain helper set by the git package.
+    helper = [
+      ""
+      (if isDarwin then "osxkeychain" else "libsecret")
+    ];
+
+    "https://codeberg.org".helper = oauthHelper;
+    "https://git.inomo.app" = forgejo;
+    "https://forge.stargrid.systems" = forgejo;
+  };
 }
