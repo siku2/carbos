@@ -2,6 +2,11 @@
 {
   carbos.kernel.drivers.xone.enable = true;
 
+  carbos.larp = {
+    game = "/games/gta6/game/game_scarlett_master.exe";
+    home = "/games/gta6/larp";
+  };
+
   # xone turns on remote wakeup at probe, which can abort a suspend.
   services.udev.extraRules = ''
     ACTION=="bind", SUBSYSTEM=="usb", DRIVER=="xone-wired", ATTR{bInterfaceNumber}=="00", ATTR{../power/wakeup}="disabled"
