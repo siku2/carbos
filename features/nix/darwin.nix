@@ -24,4 +24,19 @@
       ];
     };
   };
+
+  # Interrupted builds leave their build directories behind.
+  launchd.daemons.nix-builds-cleanup = {
+    command = "/usr/bin/find /nix/var/nix/builds -mindepth 1 -maxdepth 1 -mtime +1 -exec /bin/rm -rf {} +";
+    serviceConfig = {
+      StartCalendarInterval = [
+        {
+          Hour = 12;
+          Minute = 0;
+        }
+      ];
+      LowPriorityIO = true;
+      Nice = 10;
+    };
+  };
 }
