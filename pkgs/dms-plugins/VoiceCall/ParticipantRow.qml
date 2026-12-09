@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Common
-import qs.Widgets
+import qs.DCommon.Widgets
 
 Item {
     id: root
@@ -40,7 +40,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.spacingXS
 
-        DankIcon {
+        DIcon {
             visible: root.muted || root.deafened
             name: root.deafened ? "headset_off" : "mic_off"
             size: Theme.iconSizeSmall + 2
@@ -48,7 +48,7 @@ Item {
         }
 
         // Muted for the local user only.
-        DankIcon {
+        DIcon {
             visible: root.participant.locallyMuted
             name: "volume_off"
             size: Theme.iconSizeSmall + 2

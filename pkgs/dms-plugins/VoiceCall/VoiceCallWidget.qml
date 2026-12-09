@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Common
-import qs.Widgets
+import qs.DCommon.Widgets
 import qs.Modules.Plugins
 
 // Like the media widget, it only takes up room while there is a call.
@@ -106,7 +106,7 @@ PluginComponent {
                     spacing: Theme.spacingM
                     topPadding: Theme.spacingS
 
-                    DankActionButton {
+                    DActionButton {
                         readonly property bool muted: client.state?.muted ?? false
                         iconName: muted ? "mic_off" : "mic"
                         iconColor: muted ? Theme.error : Theme.surfaceText
@@ -117,7 +117,7 @@ PluginComponent {
                         onClicked: client.setMute(!muted)
                     }
 
-                    DankActionButton {
+                    DActionButton {
                         readonly property bool deafened: client.state?.deafened ?? false
                         iconName: deafened ? "headset_off" : "headset"
                         iconColor: deafened ? Theme.error : Theme.surfaceText
@@ -127,7 +127,7 @@ PluginComponent {
                         onClicked: client.setDeafen(!deafened)
                     }
 
-                    DankActionButton {
+                    DActionButton {
                         iconName: "call_end"
                         iconColor: Theme.error
                         tooltipText: "Leave call"

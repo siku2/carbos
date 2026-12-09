@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs.Common
 import qs.Modules.ProcessList
-import qs.Widgets
+import qs.DCommon.Widgets
 
 Item {
     id: root
@@ -42,7 +42,7 @@ Item {
                 Layout.fillWidth: true
             }
 
-            DankTextField {
+            DTextField {
                 Layout.preferredWidth: Theme.fontSizeMedium * 14
                 Layout.preferredHeight: Theme.fontSizeMedium * 2.5
                 placeholderText: "Search..."

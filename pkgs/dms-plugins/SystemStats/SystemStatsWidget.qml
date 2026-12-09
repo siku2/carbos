@@ -1,7 +1,7 @@
 import QtQuick
 import qs.Common
 import qs.Services
-import qs.Widgets
+import qs.DCommon.Widgets
 import qs.Modules.Plugins
 
 // Appears once a value goes above 80% and stays until all are below 50%, so
@@ -65,7 +65,7 @@ PluginComponent {
                     spacing: Theme.spacingXS
                     anchors.verticalCenter: parent.verticalCenter
 
-                    DankIcon {
+                    DIcon {
                         name: stat.icon
                         size: root.iconSizeLarge
                         color: root.iconColor(stat.level)
@@ -105,7 +105,7 @@ PluginComponent {
                     spacing: 1
                     anchors.horizontalCenter: parent.horizontalCenter
 
-                    DankIcon {
+                    DIcon {
                         name: stat.icon
                         size: root.iconSizeLarge
                         color: root.iconColor(stat.level)

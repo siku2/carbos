@@ -1,9 +1,9 @@
 import QtQuick
 import qs.Common
-import qs.Widgets
+import qs.DCommon.Widgets
 
 // The ring lights up while the participant speaks.
-DankCircularImage {
+DCircularImage {
     id: root
 
     required property var participant
@@ -36,7 +36,7 @@ DankCircularImage {
         anchors.margins: -2
         color: Theme.surfaceContainer
 
-        DankIcon {
+        DIcon {
             anchors.centerIn: parent
             name: root.deafened ? "headset_off" : "mic_off"
             size: parent.width * 0.8
