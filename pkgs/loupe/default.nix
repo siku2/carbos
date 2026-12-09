@@ -11,6 +11,7 @@ loupe.overrideAttrs (old: {
         "image/png"
         "image/qoi"
         "image/tiff"
+        "image/x-jp2-codestream"
         "image/vnd.microsoft.icon"
         "image/webp"
         "image/x-dds"

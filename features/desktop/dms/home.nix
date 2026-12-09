@@ -4,16 +4,21 @@
   carbos.dms = {
     settings = {
       appIdSubstitutions = [ ];
-      controlCenterShowMicPercent = true;
       osdPowerProfileEnabled = true;
       powerMenuActions = [
         "reboot"
         "logout"
         "poweroff"
         "lock"
-        "monitorsoff"
         "suspend"
         "restart"
+      ];
+      customPowerButtons = [
+        {
+          label = "Monitors Off";
+          icon = "desktop_access_disabled";
+          command = "niri msg action power-off-monitors";
+        }
       ];
     };
 
@@ -34,7 +39,10 @@
         "systemStats"
         "notificationButton"
         "battery"
-        "controlCenterButton"
+        {
+          id = "controlCenterButton";
+          showMicPercent = true;
+        }
       ];
     };
 

@@ -60,7 +60,7 @@ let
     name = "dms-wallpaper-pick";
     runtimeInputs = [
       pkgs.coreutils
-      osConfig.programs.dms-shell.package
+      osConfig.programs.dux-shell.package
     ];
     runtimeEnv = {
       WALLPAPERS = "${config.home.homeDirectory}/${dir}";
@@ -86,7 +86,7 @@ in
     home.file.${dir}.source = wallpapers;
 
     home.activation.dmsWallpaper = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      SESSION_FILE=${lib.escapeShellArg "${config.home.homeDirectory}/.local/state/DankMaterialShell/session.json"} \
+      SESSION_FILE=${lib.escapeShellArg "${config.home.homeDirectory}/.local/state/dms/session.json"} \
       MANAGED=${lib.escapeShellArg (builtins.toJSON { wallpaperCyclingEnabled = false; })} \
       run ${lib.getExe apply}
     '';

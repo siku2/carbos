@@ -18,12 +18,12 @@
     "aarch64-darwin"
   ];
 
-  # Darwin tracks its own nixpkgs branch for binary cache coverage.
+  # Linux outputs build from the same branch as the NixOS hosts.
   perSystem =
     { system, ... }:
     {
       _module.args.pkgs =
-        (if lib.hasSuffix "-darwin" system then inputs.nixpkgs-darwin else inputs.nixpkgs)
+        (if lib.hasSuffix "-darwin" system then inputs.nixpkgs else inputs.nixpkgs-nixos)
         .legacyPackages.${system};
     };
 }

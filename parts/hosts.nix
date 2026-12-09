@@ -7,7 +7,7 @@ in
   flake = {
     nixosConfigurations = lib.genAttrs (hostsIn ../hosts/nixos) (
       name:
-      inputs.nixpkgs.lib.nixosSystem {
+      inputs.nixpkgs-nixos.lib.nixosSystem {
         specialArgs = {
           inherit inputs;
         };

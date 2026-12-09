@@ -64,7 +64,7 @@ let
   enabled = lib.filterAttrs (_: plugin: plugin.enable) cfg.plugins;
 
   settingsFile = pkgs.callPackage ./settings.nix {
-    dms = osConfig.programs.dms-shell.package;
+    src = "${osConfig.programs.dux-shell.package.src}/quickshell";
     declared = {
       inherit (cfg) settings bars;
       pluginWidgets = lib.attrNames (
@@ -122,7 +122,7 @@ in
     # restarts and offers to copy them.
     xdg.configFile = lib.mapAttrs' (
       path: source:
-      lib.nameValuePair "DankMaterialShell/${path}" {
+      lib.nameValuePair "dms/${path}" {
         inherit source;
         force = true;
       }

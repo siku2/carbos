@@ -6,9 +6,9 @@
     let
       nixpkgs =
         if final.stdenv.hostPlatform.isDarwin then
-          inputs.nixpkgs-unstable-darwin
+          inputs.nixpkgs-unstable
         else
-          inputs.nixpkgs-unstable;
+          inputs.nixpkgs-nixos-unstable;
     in
     {
       unstable = import nixpkgs {

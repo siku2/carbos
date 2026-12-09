@@ -1,7 +1,7 @@
 { inputs }:
 { lib, hostPkgs, ... }:
 let
-  target = inputs.nixpkgs.lib.nixosSystem {
+  target = inputs.nixpkgs-nixos.lib.nixosSystem {
     modules = [
       inputs.disko.nixosModules.disko
       ./test-host.nix

@@ -1,5 +1,5 @@
 {
-  dms,
+  src,
   declared,
   jq,
   nodejs-slim,
@@ -15,6 +15,6 @@ runCommand "dms-settings.json"
     passAsFile = [ "declared" ];
   }
   ''
-    node ${./spec.ts} ${dms}/share/quickshell/dms > spec.json
+    node ${./spec.ts} ${src} > spec.json
     jq --slurpfile spec spec.json -f ${./settings.jq} "$declaredPath" > $out
   ''

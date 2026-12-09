@@ -36,9 +36,9 @@ let
   };
 in
 {
-  home.packages = [ pkgs.dsearch ];
+  home.packages = [ pkgs.dux-search ];
 
-  xdg.configFile."danksearch/config.toml".source = toml.generate "dsearch.toml" settings;
+  xdg.configFile."dsearch/config.toml".source = toml.generate "dsearch.toml" settings;
 
   systemd.user.services.dsearch = {
     Unit = {
@@ -47,7 +47,7 @@ in
       After = [ "graphical-session.target" ];
     };
     Service = {
-      ExecStart = "${lib.getExe pkgs.dsearch} serve";
+      ExecStart = "${lib.getExe pkgs.dux-search} serve";
       Restart = "on-failure";
       RestartSec = 5;
     };

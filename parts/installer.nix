@@ -26,12 +26,12 @@ in
     let
       bundle = bundleFor system;
     in
-    lib.mkIf pkgs.stdenv.isLinux {
+    lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       packages = {
         carbos-install = pkgs.callPackage ../installer/package.nix { inherit bundle; };
 
         kexec-installer = pkgs.callPackage ../installer/kexec.nix {
-          installer = inputs.nixpkgs.lib.nixosSystem {
+          installer = inputs.nixpkgs-nixos.lib.nixosSystem {
             modules = [
               ../installer
               {
