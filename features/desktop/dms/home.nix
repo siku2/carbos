@@ -4,6 +4,8 @@
   carbos.dms = {
     settings = {
       appIdSubstitutions = [ ];
+      # The floating rule ships with the seeded niri fragments.
+      dmsWindowsFloatingSeeded = [ "niri" ];
       osdPowerProfileEnabled = true;
       powerMenuActions = [
         "reboot"
