@@ -4,7 +4,7 @@ let
   # shows up as a 4 channel surround source instead of a mono Mic1. The patch
   # adds the 6 out and 8 in layout of firmware 1.16 and keeps outputs 3 and 4
   # to the SSL 2+.
-  alsa-ucm-conf = pkgs.unstable.alsa-ucm-conf.overrideAttrs (old: {
+  alsa-ucm-conf = pkgs.alsa-ucm-conf.overrideAttrs (old: {
     patches = old.patches or [ ] ++ [ ./ssl2-ucm.patch ];
   });
   ucm2 = "${alsa-ucm-conf}/share/alsa/ucm2";
