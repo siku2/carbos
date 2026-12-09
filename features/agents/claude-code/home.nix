@@ -20,7 +20,7 @@ let
   marketplace = lib.importJSON "${inputs.claude-plugins-official}/.claude-plugin/marketplace.json";
 
   # Some marketplace plugins keep their manifest in marketplace.json and
-  # ship an empty directory, so --plugin-dir alone loads nothing.
+  # ship an empty directory, so loading the directory alone finds nothing.
   pluginFromMarketplace =
     name: overrides:
     let
@@ -41,7 +41,8 @@ let
   # No settings key exists for this. The flag only makes bypass mode
   # selectable, defaultMode below still decides how a session starts.
   claudeCodeAllowingBypass = pkgs.symlinkJoin {
-    name = "claude-code-allow-bypass";
+    pname = "claude-code-allow-bypass";
+    inherit (pkgs.claude-code) version;
     paths = [ pkgs.claude-code ];
     nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
     # nixpkgs defaults to system-only trust, which fails on macOS here.
@@ -89,16 +90,16 @@ in
   programs.claude-code = {
     enable = true;
     package = claudeCodeAllowingBypass;
-    plugins = [
-      "${inputs.claude-plugins-official}/plugins/frontend-design"
-      (pluginFromMarketplace "pyright-lsp" {
+    plugins = {
+      frontend-design = "${inputs.claude-plugins-official}/plugins/frontend-design";
+      pyright-lsp = pluginFromMarketplace "pyright-lsp" {
         lspServers.pyright.command = "basedpyright-langserver";
-      })
-      (pluginFromMarketplace "rust-analyzer-lsp" { })
-      (pluginFromMarketplace "typescript-lsp" {
+      };
+      rust-analyzer-lsp = pluginFromMarketplace "rust-analyzer-lsp" { };
+      typescript-lsp = pluginFromMarketplace "typescript-lsp" {
         lspServers.typescript.command = "vtsls";
-      })
-    ];
+      };
+    };
     context = ./CLAUDE.md;
     rules = {
       cargo = ./rules/cargo.md;
