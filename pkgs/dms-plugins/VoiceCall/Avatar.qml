@@ -23,8 +23,8 @@ DCircularImage {
 
     imageSource: pick(participant.avatar, width * Screen.devicePixelRatio)
     fallbackIcon: "person"
-    border.width: 2
-    border.color: participant.speaking ? Theme.primary : "transparent"
+    ringWidth: 2
+    ringColor: participant.speaking ? Theme.primary : "transparent"
 
     Rectangle {
         visible: root.showStatus && (root.muted || root.deafened)
