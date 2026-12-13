@@ -32,7 +32,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   version = "1.2.4-linux";
 
   src = fetchzip {
-    url = "https://github.com/larpcity/larp/releases/download/v${finalAttrs.version}/larp-v${finalAttrs.version}-linux-FULL.zip";
+    url = "https://github.com/larpcity/larp/releases/download/v1.2.4-linux/larp-v1.2.4-linux-linux-FULL.zip";
     hash = "sha256-7E/K5BTe6l5ZspC5ZnPQM/T/6X+2n18KoLrFJz05YjM=";
   };
 
