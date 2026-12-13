@@ -29,11 +29,11 @@ let
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "larp";
-  version = "1.2.4-linux";
+  version = "1.3.1";
 
   src = fetchzip {
-    url = "https://github.com/larpcity/larp/releases/download/v1.2.4-linux/larp-v1.2.4-linux-linux-FULL.zip";
-    hash = "sha256-7E/K5BTe6l5ZspC5ZnPQM/T/6X+2n18KoLrFJz05YjM=";
+    url = "https://github.com/larpcity/larp/releases/download/v1.3.1/larp-v1.3.1-linux-linux-FULL.zip";
+    hash = "sha256-s9Sa1B5+afevgAVMe8eMhTIl0xblJoSObKxXVVl9RGM=";
   };
 
   nativeBuildInputs = [ makeWrapper ];
