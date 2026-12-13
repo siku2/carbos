@@ -47,6 +47,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
     mkdir -p $out/share $out/libexec
     cp -r . $out/share/larp
+    # The zip has no Unix modes since 1.3.0.
+    chmod +x $out/share/larp/linux/*.sh
 
     cat > $out/libexec/larp <<EOF
     #!${lib.getExe bashInteractive}
