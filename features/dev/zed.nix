@@ -15,6 +15,7 @@ let
     html
     json5
     log
+    make
     nix
     sql
     svelte
