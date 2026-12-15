@@ -3,6 +3,13 @@ let
   inherit (pkgs.stdenv.hostPlatform) isDarwin;
   oauthHelper = lib.getExe pkgs.git-credential-oauth;
 
+  # Apple-signed, so keychain access survives rebuilds.
+  storageHelper =
+    if isDarwin then
+      "/Library/Developer/CommandLineTools/usr/libexec/git-core/git-credential-osxkeychain"
+    else
+      "libsecret";
+
   forgejo = {
     helper = oauthHelper;
     # Default OAuth app that Gitea and Forgejo register for git-credential-oauth.
@@ -19,7 +26,7 @@ in
     # The empty entry drops the osxkeychain helper set by the git package.
     helper = [
       ""
-      (if isDarwin then "osxkeychain" else "libsecret")
+      storageHelper
     ];
 
     "https://codeberg.org".helper = oauthHelper;
