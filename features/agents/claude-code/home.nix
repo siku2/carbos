@@ -113,9 +113,6 @@ in
         pr = "";
         sessionUrl = false;
       };
-      env = {
-        CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY = "1";
-      };
       permissions.defaultMode = "auto";
       hooks.PermissionRequest = [
         {
@@ -131,8 +128,8 @@ in
       askUserQuestionTimeout = "10m";
       enableArtifact = false;
       feedbackDrafts = "off";
+      feedbackSurveyRate = 0;
       skipDangerousModePermissionPrompt = true;
-      skipWorkflowUsageWarning = true;
       theme = "dark";
       switchModelsOnFlag = false;
       inputNeededNotifEnabled = true;
