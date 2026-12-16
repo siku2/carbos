@@ -63,11 +63,10 @@
     # Linux builds and commands in a VM on the Macs.
     lux = {
       url = "git+https://codeberg.org/inomotech/lux";
-      inputs.ephemeris.inputs = {
+      inputs = {
         flake-parts.follows = "flake-parts";
         nixpkgs.follows = "nixpkgs";
         rust-overlay.follows = "rust-overlay";
-        treefmt-nix.follows = "treefmt-nix";
       };
     };
   };
