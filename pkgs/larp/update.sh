@@ -3,7 +3,7 @@
 file=$1
 
 release=$(
-  curl -fsSL "https://api.github.com/repos/larpcity/larp/releases?per_page=50" |
+  curl -fsSL "https://git.larpcity.xyz/api/v1/repos/larpcity/larp/releases?limit=50" |
     jq -c 'map(select(.draft | not) | select(.tag_name | test("-rc[.0-9]*$") | not) | {tag: .tag_name, url: (first(.assets[] | select(.name | endswith("-linux-FULL.zip"))) | .browser_download_url)}) | first'
 )
 tag=$(jq -r .tag <<<"$release")

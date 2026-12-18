@@ -27,12 +27,12 @@ let
     text = builtins.readFile ./umu-run.sh;
   };
 in
-stdenvNoCC.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (_finalAttrs: {
   pname = "larp";
   version = "1.3.1";
 
   src = fetchzip {
-    url = "https://github.com/larpcity/larp/releases/download/v1.3.1/larp-v1.3.1-linux-linux-FULL.zip";
+    url = "https://git.larpcity.xyz/larpcity/larp/releases/download/v1.3.1/larp-v1.3.1-linux-linux-FULL.zip";
     hash = "sha256-s9Sa1B5+afevgAVMe8eMhTIl0xblJoSObKxXVVl9RGM=";
   };
 
@@ -86,7 +86,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   meta = {
     description = "Xbox Series to D3D12 compatibility layer, Linux build for Proton";
-    homepage = "https://github.com/larpcity/larp";
+    homepage = "https://git.larpcity.xyz/larpcity/larp";
     # Bundles Microsoft and NVIDIA runtime DLLs.
     license = with lib.licenses; [
       gpl3Plus
