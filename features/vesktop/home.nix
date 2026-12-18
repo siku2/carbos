@@ -8,7 +8,6 @@
     hardwareVideoAcceleration = true;
     enableSplashScreen = false;
 
-    plugins.YoutubeAdblock.enable = true;
     noPromos.enable = true;
 
     # DMS renders it from the wallpaper colors.
