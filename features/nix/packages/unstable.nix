@@ -27,6 +27,7 @@
         codex
         fan2go
         firefox-bin-unwrapped
+        gcx
         google-chrome
         opencode
         rust-analyzer
