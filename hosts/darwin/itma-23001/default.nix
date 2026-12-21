@@ -78,6 +78,7 @@
   environment.systemPackages = with pkgs; [
     binaryninja-free
     chatgpt
+    cli-microsoft365
     claude-desktop
     cutter
     # "unwrapped" to preserve signature for 1password.
