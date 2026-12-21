@@ -2,6 +2,5 @@
 {
   home.packages = [
     pkgs.ansifilter
-    pkgs.devcontainer
   ];
 }
