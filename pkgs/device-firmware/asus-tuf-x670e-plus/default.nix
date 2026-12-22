@@ -11,11 +11,11 @@
 
 stdenvNoCC.mkDerivation rec {
   pname = "asus-tuf-x670e-plus-bios";
-  version = "4005";
+  version = "4017";
 
   src = fetchurl {
     url = "https://dlcdnets.asus.com/pub/ASUS/mb/BIOS/TUF-GAMING-X670E-PLUS-ASUS-${version}.ZIP";
-    hash = "sha256-1LOGdTjEfg2WyjIW1cgmhG9AAuSBNY515d3FsjCdOQw=";
+    hash = "sha256-sgu8r/Nf9RBALVCok+XHD3AVSSCr9o/+A7E8JLmnLIw=";
   };
 
   nativeBuildInputs = [ unzip ];

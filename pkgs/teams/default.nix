@@ -11,11 +11,11 @@
 # nixpkgs lags behind the releases by months and its fixup phase breaks the
 # code signature.
 teams.overrideAttrs (old: rec {
-  version = "26304.1206.5384.1209";
+  version = "26334.2006.5488.1498";
 
   src = fetchurl {
     url = "https://statics.teams.cdn.office.net/production-osx/${version}/MicrosoftTeams.pkg";
-    hash = "sha256-UjwXOULxN134wo/pchcRMTy1ZFYlehgCU6gL8ndIvoM=";
+    hash = "sha256-AIj/ABgKYOqdb1XgDrOAMa/wQH3ZqvMytT4x/h+Ikyg=";
   };
 
   dontFixup = true;

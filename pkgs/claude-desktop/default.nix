@@ -10,8 +10,8 @@
 }:
 
 let
-  version = "19.39161.0";
-  commit = "d3c7510d339711ca3a1d33442ddeb4fbeb43771c";
+  version = "19.39161.7";
+  commit = "8886f361d995f1da5d3c7526d77094a0002371a4";
 in
 stdenvNoCC.mkDerivation {
   pname = "claude-desktop";
@@ -19,7 +19,7 @@ stdenvNoCC.mkDerivation {
 
   src = fetchurl {
     url = "https://downloads.claude.ai/releases/darwin/universal/${version}/Claude-${commit}.zip";
-    hash = "sha256-OcoVgJulYymMxHT/ArXQjICrndgtP2UH5ie2P5xAiEA=";
+    hash = "sha256-UmW4uHty7li0QS6tP7bc1DiyfeznHwyyudcc5f5Khm8=";
   };
 
   nativeBuildInputs = [ unzip ];

@@ -16,7 +16,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   version = "40.3.14";
 
   src = fetchurl {
-    url = "https://updates.ghub.logitechg.com/depots/42f47944-f53f-4507-b2d8-c50a460a4f9c/c53a_dfu.depot";
+    url = "https://updates.ghub.logitechg.com/depots/c9e0aa59-e540-40c6-8061-3e9e0b235a15/c53a_dfu.depot";
     hash = "sha256-Xdq1CQfxURRojMvF1TV0Vkca/kj9BlwXdciaR0vRn84=";
   };
 
