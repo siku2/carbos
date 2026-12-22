@@ -58,7 +58,7 @@ let
     in
     lib.optional (
       own && (builtins.tryEval command).success
-    ) "UPDATE_NIX_ATTR_PATH=${lib.concatStringsSep "." path} ${command}";
+    ) "run ${lib.concatStringsSep "." path} ${command}";
 
   updates =
     all:
@@ -110,9 +110,23 @@ in
             name = "update";
             runtimeInputs = [ pkgs.git ];
             text = ''
+              failed=()
+              run() {
+                local attr=$1
+                shift
+                if ! UPDATE_NIX_ATTR_PATH=$attr "$@"; then
+                  echo "update: $attr failed" >&2
+                  failed+=("$attr")
+                fi
+              }
+
               cd "$(git rev-parse --show-toplevel)"
               nix flake update
               ${lib.concatLines (updates all)}
+              if [ ''${#failed[@]} -gt 0 ]; then
+                echo "update: failed: ''${failed[*]}" >&2
+                exit 1
+              fi
             '';
           }
         );
