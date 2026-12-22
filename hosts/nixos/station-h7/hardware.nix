@@ -36,7 +36,6 @@ _: {
 
     # Monitor wake on the G95NC.
     fixes.amdgpuMstWake.enable = true;
-    fixes.sp5100Tco.enable = true;
 
     drivers.eneRgb.enable = true;
     drivers.nzxtSmart2.enable = true;
