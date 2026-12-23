@@ -35,9 +35,12 @@ let
   prune = lib.filterAttrsRecursive (_: value: value != null && value != { });
 
   files = prune {
-    kicad_common.graphics = prune {
-      canvas_type = lookup canvasTypes cfg.graphics.canvas;
-      antialiasing_mode = lookup antialiasingModes cfg.graphics.antialiasing;
+    kicad_common = prune {
+      graphics = prune {
+        canvas_type = lookup canvasTypes cfg.graphics.canvas;
+        antialiasing_mode = lookup antialiasingModes cfg.graphics.antialiasing;
+      };
+      input.center_on_zoom = cfg.input.centerOnZoom;
     };
   };
 
@@ -62,6 +65,10 @@ in
         Antialiasing for the OpenGL renderer.
       '';
     };
+
+    input.centerOnZoom = setting types.bool ''
+      Center the view and warp the cursor when zooming.
+    '';
   };
 
   config = {
