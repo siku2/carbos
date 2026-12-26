@@ -1,0 +1,105 @@
+diff --git i/src/server/clientside.rs w/src/server/clientside.rs
+index 664c909..4135820 100644
+--- i/src/server/clientside.rs
++++ w/src/server/clientside.rs
+@@ -83,6 +83,7 @@ use wayland_protocols::{
+             xdg_popup::XdgPopup, xdg_positioner::XdgPositioner, xdg_surface::XdgSurface,
+             xdg_toplevel::XdgToplevel, xdg_wm_base::XdgWmBase,
+         },
++        toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1,
+         xdg_output::zv1::client::{
+             zxdg_output_manager_v1::ZxdgOutputManagerV1, zxdg_output_v1::ZxdgOutputV1 as XdgOutput,
+         },
+@@ -190,6 +191,7 @@ delegate_noop!(MyWorld: ZwpPointerConstraintsV1);
+ delegate_noop!(MyWorld: ZwpTabletManagerV2);
+ delegate_noop!(MyWorld: XdgActivationV1);
+ delegate_noop!(MyWorld: ZxdgDecorationManagerV1);
++delegate_noop!(MyWorld: XdgToplevelTagManagerV1);
+ delegate_noop!(MyWorld: WpFractionalScaleManagerV1);
+ delegate_noop!(MyWorld: ZwpPrimarySelectionDeviceManagerV1);
+ delegate_noop!(MyWorld: WlSubsurface);
+diff --git i/src/server/mod.rs w/src/server/mod.rs
+index a436331..c2357ee 100644
+--- i/src/server/mod.rs
++++ w/src/server/mod.rs
+@@ -32,6 +32,7 @@ use wayland_client::{
+ use wayland_protocols::xdg::decoration::zv1::client::zxdg_decoration_manager_v1::ZxdgDecorationManagerV1;
+ use wayland_protocols::xdg::decoration::zv1::client::zxdg_toplevel_decoration_v1::{self};
+ use wayland_protocols::xdg::shell::client::xdg_positioner::ConstraintAdjustment;
++use wayland_protocols::xdg::toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
+ use wayland_protocols::{
+     wp::{
+         fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+@@ -132,10 +133,16 @@ struct WindowData {
+     attrs: WindowAttributes,
+     output_offset: WindowOutputOffset,
+     activation_token: Option<String>,
++    pid: Option<u32>,
+ }
+ 
+ impl WindowData {
+-    fn new(override_redirect: bool, dims: WindowDims, activation_token: Option<String>) -> Self {
++    fn new(
++        override_redirect: bool,
++        dims: WindowDims,
++        activation_token: Option<String>,
++        pid: Option<u32>,
++    ) -> Self {
+         Self {
+             mapped: false,
+             attrs: WindowAttributes {
+@@ -146,6 +153,7 @@ impl WindowData {
+             },
+             output_offset: WindowOutputOffset::default(),
+             activation_token,
++            pid,
+         }
+     }
+ 
+@@ -486,6 +494,7 @@ pub struct InnerServerState<S: X11Selection> {
+     selection_states: selection::SelectionStates<S>,
+     last_kb_serial: Option<(client::wl_seat::WlSeat, u32)>,
+     activation_state: Option<ActivationState>,
++    toplevel_tag_manager: Option<XdgToplevelTagManagerV1>,
+     global_output_offset: GlobalOutputOffset,
+     global_offset_updated: bool,
+     updated_outputs: Vec<Entity>,
+@@ -543,6 +552,8 @@ impl<S: X11Selection> ServerState<NoConnection<S>> {
+             })
+             .ok();
+ 
++        let toplevel_tag_manager = global_list.bind(&qh, 1..=1, ()).ok();
++
+         let activation_state = ActivationState::bind(&global_list, &qh)
+             .inspect_err(|e| {
+                 warn!("Could not bind xdg activation ({e:?}). Windows might not receive focus depending on compositor focus stealing policy.")
+@@ -586,6 +597,7 @@ impl<S: X11Selection> ServerState<NoConnection<S>> {
+             selection_states,
+             last_kb_serial: None,
+             activation_state,
++            toplevel_tag_manager,
+             global_output_offset: GlobalOutputOffset {
+                 x: GlobalOutputOffsetDimension {
+                     owner: None,
+@@ -892,7 +904,7 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
+ 
+         let id = self.world.spawn((
+             window,
+-            WindowData::new(override_redirect, dims, activation_token),
++            WindowData::new(override_redirect, dims, activation_token, pid),
+         ));
+ 
+         self.windows.insert(window, id);
+@@ -1509,6 +1521,12 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
+             toplevel.set_title(title.name().to_string());
+         }
+ 
++        if let Some(tag_manager) = &self.toplevel_tag_manager {
++            // Tag windows without a PID too, so that the compositor doesn't use ours.
++            let pid = window.pid.unwrap_or(0);
++            tag_manager.set_toplevel_tag(&toplevel, format!("x11-pid:{pid}"));
++        }
++
+         if fullscreen {
+             toplevel.set_fullscreen(None);
+         }
