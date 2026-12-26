@@ -1,0 +1,1697 @@
+diff --git c/niri-config/src/debug.rs i/niri-config/src/debug.rs
+index c0779a4..4366b72 100644
+--- c/niri-config/src/debug.rs
++++ i/niri-config/src/debug.rs
+@@ -25,6 +25,7 @@ pub struct Debug {
+     pub honor_xdg_activation_with_invalid_serial: bool,
+     pub deactivate_unfocused_windows: bool,
+     pub skip_cursor_only_updates_during_vrr: bool,
++    pub open_on_launch_workspace_timeout: Option<u32>,
+ }
+ 
+ #[derive(knuffel::Decode, Debug, Default, PartialEq)]
+@@ -71,6 +72,8 @@ pub struct DebugPart {
+     pub deactivate_unfocused_windows: Option<Flag>,
+     #[knuffel(child)]
+     pub skip_cursor_only_updates_during_vrr: Option<Flag>,
++    #[knuffel(child, unwrap(argument))]
++    pub open_on_launch_workspace_timeout: Option<u32>,
+ }
+ 
+ impl MergeWith<DebugPart> for Debug {
+@@ -97,7 +100,12 @@ impl MergeWith<DebugPart> for Debug {
+             skip_cursor_only_updates_during_vrr,
+         );
+ 
+-        merge_clone_opt!((self, part), preview_render, render_drm_device);
++        merge_clone_opt!(
++            (self, part),
++            preview_render,
++            render_drm_device,
++            open_on_launch_workspace_timeout,
++        );
+ 
+         self.ignored_drm_devices
+             .extend(part.ignored_drm_devices.iter().cloned());
+diff --git c/niri-config/src/lib.rs i/niri-config/src/lib.rs
+index f3516bc..d6ea51a 100644
+--- c/niri-config/src/lib.rs
++++ i/niri-config/src/lib.rs
+@@ -2264,6 +2264,7 @@ mod tests {
+                 honor_xdg_activation_with_invalid_serial: false,
+                 deactivate_unfocused_windows: false,
+                 skip_cursor_only_updates_during_vrr: false,
++                open_on_launch_workspace_timeout: None,
+             },
+             workspaces: [
+                 Workspace {
+diff --git c/src/handlers/compositor.rs i/src/handlers/compositor.rs
+index f38b293..fc6161f 100644
+--- c/src/handlers/compositor.rs
++++ i/src/handlers/compositor.rs
+@@ -19,7 +19,7 @@ use smithay::wayland::shm::{ShmHandler, ShmState};
+ use smithay::{delegate_compositor, delegate_shm};
+ 
+ use super::xdg_shell::add_mapped_toplevel_pre_commit_hook;
+-use crate::handlers::XDG_ACTIVATION_TOKEN_TIMEOUT;
++use crate::handlers::{OriginOnlyMarker, XDG_ACTIVATION_TOKEN_TIMEOUT};
+ use crate::layout::{ActivateWindow, AddWindowTarget, LayoutElement as _};
+ use crate::niri::{CastTarget, ClientState, LockState, State};
+ use crate::utils::transaction::Transaction;
+@@ -85,6 +85,8 @@ impl CompositorHandler for State {
+                         window,
+                         state,
+                         activation_token_data,
++                        launch_workspace,
++                        requested_output,
+                     } = entry.remove();
+ 
+                     window.on_commit();
+@@ -150,6 +152,20 @@ impl CompositorHandler for State {
+                     // moment, that is here.
+                     let is_floating = rules.compute_open_floating(toplevel);
+ 
++                    let has_target =
++                        rules.open_on_workspace.is_some() || rules.open_on_output.is_some();
++                    let launch_workspace = self.niri.map_workspace(
++                        toplevel,
++                        activation_token_data.as_ref(),
++                        launch_workspace,
++                        requested_output.as_ref(),
++                        has_target,
++                    );
++                    let active_workspace = self.niri.layout.active_workspace().map(|ws| ws.id());
++                    let in_background = launch_workspace.is_some()
++                        && active_workspace.is_some()
++                        && launch_workspace != active_workspace;
++
+                     // Figure out if we should activate the window.
+                     let activate = rules.open_focused.map(|focus| {
+                         if focus {
+@@ -158,11 +174,17 @@ impl CompositorHandler for State {
+                             ActivateWindow::No
+                         }
+                     });
++                    let is_unvisited = in_background && activate.is_none();
+                     let activate = activate.unwrap_or_else(|| {
++                        if in_background {
++                            return ActivateWindow::No;
++                        }
++
+                         // Check the token timestamp again in case the window took a while between
+                         // requesting activation and mapping.
+                         let token = activation_token_data.filter(|token| {
+                             token.timestamp.elapsed() < XDG_ACTIVATION_TOKEN_TIMEOUT
++                                && token.user_data.get::<OriginOnlyMarker>().is_none()
+                         });
+                         if token.is_some() {
+                             ActivateWindow::Yes
+@@ -195,16 +217,19 @@ impl CompositorHandler for State {
+                     // The mapped pre-commit hook deals with dma-bufs on its own.
+                     self.remove_default_dmabuf_pre_commit_hook(surface);
+                     let hook = add_mapped_toplevel_pre_commit_hook(toplevel);
+-                    let mapped = {
++                    let mut mapped = {
+                         let config = self.niri.config.borrow();
+                         Mapped::new(window, rules, hook, &config)
+                     };
++                    if is_unvisited {
++                        mapped.set_opened_in_background();
++                    }
+                     let window = mapped.window.clone();
+ 
+                     let target = if let Some(p) = &parent {
+                         // Open dialogs next to their parent window.
+                         AddWindowTarget::NextTo(p)
+-                    } else if let Some(id) = workspace_id {
++                    } else if let Some(id) = launch_workspace.or(workspace_id) {
+                         AddWindowTarget::Workspace(id)
+                     } else if let Some(output) = &output {
+                         AddWindowTarget::Output(output)
+diff --git c/src/handlers/mod.rs i/src/handlers/mod.rs
+index 3532078..3eb8661 100644
+--- c/src/handlers/mod.rs
++++ i/src/handlers/mod.rs
+@@ -61,6 +61,7 @@ use smithay::wayland::tablet_manager::TabletSeatHandler;
+ use smithay::wayland::xdg_activation::{
+     XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
+ };
++use smithay::wayland::xdg_toplevel_tag::XdgToplevelTagHandler;
+ use smithay::{
+     delegate_cursor_shape, delegate_data_control, delegate_data_device, delegate_dmabuf,
+     delegate_drm_lease, delegate_ext_data_control, delegate_fractional_scale,
+@@ -70,6 +71,7 @@ use smithay::{
+     delegate_relative_pointer, delegate_seat, delegate_security_context, delegate_session_lock,
+     delegate_single_pixel_buffer, delegate_tablet_manager, delegate_text_input_manager,
+     delegate_viewporter, delegate_virtual_keyboard_manager, delegate_xdg_activation,
++    delegate_xdg_toplevel_tag,
+ };
+ 
+ pub use crate::handlers::xdg_shell::KdeDecorationsModeState;
+@@ -770,6 +772,9 @@ delegate_gamma_control!(State);
+ 
+ struct UrgentOnlyMarker;
+ 
++/// The token is too old to activate a window, but still tells where the window was opened from.
++pub(crate) struct OriginOnlyMarker;
++
+ impl XdgActivationHandler for State {
+     fn activation_state(&mut self) -> &mut XdgActivationState {
+         &mut self.niri.activation_state
+@@ -812,7 +817,11 @@ impl XdgActivationHandler for State {
+             return true;
+         }
+ 
+-        false
++        if !self.niri.opens_on_launch_workspace() {
++            return false;
++        }
++        data.user_data.insert_if_missing(|| OriginOnlyMarker);
++        true
+     }
+ 
+     fn request_activation(
+@@ -822,9 +831,14 @@ impl XdgActivationHandler for State {
+         surface: WlSurface,
+     ) {
+         if token_data.timestamp.elapsed() < XDG_ACTIVATION_TOKEN_TIMEOUT {
++            let is_origin_only = token_data.user_data.get::<OriginOnlyMarker>().is_some();
++            let in_background = self.niri.is_background_activation(&surface, &token_data);
+             if let Some((mapped, _)) = self.niri.layout.find_window_and_output_mut(&surface) {
+                 let window = mapped.window.clone();
+-                if token_data.user_data.get::<UrgentOnlyMarker>().is_some() {
++                if is_origin_only {
++                    // Too old to do anything.
++                } else if in_background || token_data.user_data.get::<UrgentOnlyMarker>().is_some()
++                {
+                     mapped.set_urgent(true);
+                     self.niri.queue_redraw_all();
+                 } else {
+@@ -833,7 +847,9 @@ impl XdgActivationHandler for State {
+                     self.niri.queue_redraw_all();
+                 }
+             } else if let Some(unmapped) = self.niri.unmapped_windows.get_mut(&surface) {
+-                unmapped.activation_token_data = Some(token_data);
++                if !is_origin_only || unmapped.activation_token_data.is_none() {
++                    unmapped.activation_token_data = Some(token_data);
++                }
+             }
+         }
+ 
+@@ -845,6 +861,9 @@ delegate_xdg_activation!(State);
+ impl FractionalScaleHandler for State {}
+ delegate_fractional_scale!(State);
+ 
++impl XdgToplevelTagHandler for State {}
++delegate_xdg_toplevel_tag!(State);
++
+ impl OutputManagementHandler for State {
+     fn output_management_state(&mut self) -> &mut OutputManagementManagerState {
+         &mut self.niri.output_management_state
+diff --git c/src/handlers/xdg_shell.rs i/src/handlers/xdg_shell.rs
+index 503ac5b..f9042d4 100644
+--- c/src/handlers/xdg_shell.rs
++++ i/src/handlers/xdg_shell.rs
+@@ -644,6 +644,10 @@ impl XdgShellHandler for State {
+                 self.niri.layout.set_fullscreen(&window, true);
+             }
+         } else if let Some(unmapped) = self.niri.unmapped_windows.get_mut(toplevel.wl_surface()) {
++            if requested_output.is_some() {
++                unmapped.requested_output = requested_output.clone();
++            }
++
+             match &mut unmapped.state {
+                 InitialConfigureState::NotConfigured {
+                     wants_fullscreen, ..
+@@ -1035,6 +1039,8 @@ impl State {
+     pub fn send_initial_configure(&mut self, toplevel: &ToplevelSurface) {
+         let _span = tracy_client::span!("State::send_initial_configure");
+ 
++        let launch_workspace = self.niri.launch_workspace(toplevel);
++
+         let Some(unmapped) = self.niri.unmapped_windows.get_mut(toplevel.wl_surface()) else {
+             error!("window must be present in unmapped_windows in send_initial_configure()");
+             return;
+@@ -1047,7 +1053,13 @@ impl State {
+             self.niri.is_at_startup,
+         );
+ 
+-        let Unmapped { window, state, .. } = unmapped;
++        let Unmapped {
++            window,
++            state,
++            launch_workspace: unmapped_launch_workspace,
++            requested_output,
++            ..
++        } = unmapped;
+ 
+         let InitialConfigureState::NotConfigured {
+             wants_fullscreen,
+@@ -1087,6 +1099,20 @@ impl State {
+                 .and_then(|o| self.niri.layout.monitor_for_output(o))
+         });
+ 
++        // If not, or if it is on the same monitor, use the workspace that the app was launched from.
++        let launch_ws = launch_workspace
++            .filter(|_| rules.open_on_workspace.is_none())
++            .and_then(|id| {
++                let mut workspaces = self.niri.layout.workspaces();
++                workspaces.find(|(_, _, ws)| ws.id() == id)
++            })
++            .filter(|(launch_mon, _, _)| {
++                mon.is_none_or(|mon| launch_mon.is_some_and(|m| m.output() == mon.output()))
++            });
++        *unmapped_launch_workspace = launch_ws.map(|(_, _, ws)| ws.id());
++        *requested_output = wants_fullscreen.clone().flatten();
++        let mon = mon.or(launch_ws.and_then(|(mon, _, _)| mon));
++
+         // If not, check if this is a dialog with a parent, to place it next to the parent.
+         let mon = mon.map(|mon| (mon, false)).or_else(|| {
+             toplevel
+@@ -1124,6 +1150,7 @@ impl State {
+             .open_on_workspace
+             .as_deref()
+             .and_then(|name| mon.map(|mon| mon.find_named_workspace(name)))
++            .or(launch_ws.map(|(_, _, ws)| Some(ws)))
+             .unwrap_or_else(|| {
+                 mon.map(|mon| mon.active_workspace_ref())
+                     .or_else(|| self.niri.layout.active_workspace())
+@@ -1191,7 +1218,10 @@ impl State {
+             floating_height,
+             is_full_width,
+             output,
+-            workspace_name: ws.and_then(|w| w.name().cloned()),
++            // The launch workspace is tracked separately.
++            workspace_name: ws
++                .filter(|_| launch_ws.is_none())
++                .and_then(|w| w.name().cloned()),
+             is_pending_maximized,
+         };
+ 
+diff --git c/src/lib.rs i/src/lib.rs
+index d516838..9c07f14 100644
+--- c/src/lib.rs
++++ i/src/lib.rs
+@@ -16,6 +16,7 @@ pub mod ipc;
+ pub mod layer;
+ pub mod layout;
+ pub mod niri;
++mod placement;
+ pub mod protocols;
+ pub mod render_helpers;
+ pub mod rubber_band;
+diff --git c/src/niri.rs i/src/niri.rs
+index ec40e01..db106ea 100644
+--- c/src/niri.rs
++++ i/src/niri.rs
+@@ -110,6 +110,7 @@ use smithay::wayland::viewporter::ViewporterState;
+ use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
+ use smithay::wayland::xdg_activation::XdgActivationState;
+ use smithay::wayland::xdg_foreign::XdgForeignState;
++use smithay::wayland::xdg_toplevel_tag::XdgToplevelTagManager;
+ use wayland_server::protocol::wl_output::WlOutput;
+ 
+ #[cfg(feature = "dbus")]
+@@ -144,6 +145,7 @@ use crate::layout::{
+     HitType, Layout, LayoutElement as _, LayoutElementRenderElement, MonitorRenderElement,
+ };
+ use crate::niri_render_elements;
++use crate::placement::WorkspaceHistory;
+ use crate::protocols::ext_workspace::{self, ExtWorkspaceManagerState};
+ use crate::protocols::foreign_toplevel::{self, ForeignToplevelManagerState};
+ use crate::protocols::gamma_control::GammaControlManagerState;
+@@ -288,6 +290,8 @@ pub struct Niri {
+     pub output_manager_state: OutputManagerState,
+     pub dmabuf_state: DmabufState,
+     pub fractional_scale_manager_state: FractionalScaleManagerState,
++    pub xdg_toplevel_tag_manager: XdgToplevelTagManager,
++    pub(crate) workspace_history: WorkspaceHistory,
+     pub seat_state: SeatState<State>,
+     pub tablet_state: TabletManagerState,
+     pub text_input_state: TextInputManagerState,
+@@ -808,6 +812,7 @@ impl State {
+ 
+         // Needs to be called after updating the keyboard focus.
+         self.niri.refresh_layout();
++        self.niri.record_active_workspace();
+ 
+         self.niri.cursor_manager.check_cursor_image_surface_alive();
+         self.niri.refresh_pointer_outputs();
+@@ -2293,6 +2298,7 @@ impl Niri {
+         let dmabuf_state = DmabufState::new();
+         let fractional_scale_manager_state =
+             FractionalScaleManagerState::new::<State>(&display_handle);
++        let xdg_toplevel_tag_manager = XdgToplevelTagManager::new::<State>(&display_handle);
+         let mut seat_state = SeatState::new();
+         let tablet_state = TabletManagerState::new::<State>(&display_handle);
+         let pointer_gestures_state = PointerGesturesState::new::<State>(&display_handle);
+@@ -2537,6 +2543,8 @@ impl Niri {
+             output_manager_state,
+             dmabuf_state,
+             fractional_scale_manager_state,
++            xdg_toplevel_tag_manager,
++            workspace_history: WorkspaceHistory::default(),
+             seat_state,
+             tablet_state,
+             pointer_gestures_state,
+diff --git c/src/placement.rs i/src/placement.rs
+new file mode 100644
+index 0000000..0b6d6e5
+--- /dev/null
++++ i/src/placement.rs
+@@ -0,0 +1,317 @@
++//! Opening windows on the workspace that their app was launched from.
++
++use std::collections::VecDeque;
++use std::iter;
++use std::time::Duration;
++
++use smithay::desktop::layer_map_for_output;
++use smithay::output::Output;
++use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
++use smithay::reexports::wayland_server::Resource as _;
++use smithay::wayland::compositor::with_states;
++use smithay::wayland::shell::xdg::{SurfaceCachedState, ToplevelSurface};
++use smithay::wayland::xdg_activation::XdgActivationTokenData;
++
++use crate::handlers::OriginOnlyMarker;
++use crate::layout::workspace::WorkspaceId;
++use crate::niri::Niri;
++use crate::utils::process::{boottime, Process};
++
++const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
++const MAX_ENTRIES: usize = 512;
++
++/// Process start times are rounded down, so an app that starts right after a workspace switch can
++/// appear to be older than the switch.
++const START_TOLERANCE: Duration = Duration::from_millis(50);
++
++/// Which workspace was active when. Times are `CLOCK_BOOTTIME`, like in `/proc/<pid>/stat`.
++#[derive(Debug, Default)]
++pub(crate) struct WorkspaceHistory {
++    entries: VecDeque<Entry>,
++}
++
++#[derive(Debug, Clone)]
++struct Entry {
++    since: Duration,
++    workspace: WorkspaceId,
++    output: Output,
++}
++
++impl WorkspaceHistory {
++    fn record(&mut self, workspace: WorkspaceId, output: &Output) {
++        if let Some(last) = self.entries.back() {
++            if last.workspace == workspace && last.output == *output {
++                return;
++            }
++        }
++
++        if self.entries.len() == MAX_ENTRIES {
++            self.entries.pop_front();
++        }
++        self.entries.push_back(Entry {
++            since: boottime(),
++            workspace,
++            output: output.clone(),
++        });
++    }
++
++    fn start(&self) -> Option<Duration> {
++        self.entries.front().map(|entry| entry.since)
++    }
++
++    fn at(&self, time: Duration) -> Option<&Entry> {
++        self.entries.iter().rev().find(|e| e.since <= time)
++    }
++
++    fn replace(&mut self, old: WorkspaceId, new: WorkspaceId) {
++        for entry in &mut self.entries {
++            if entry.workspace == old {
++                entry.workspace = new;
++            }
++        }
++    }
++}
++
++impl Niri {
++    pub(crate) fn record_active_workspace(&mut self) {
++        let Some(ws) = self.layout.active_workspace() else {
++            return;
++        };
++        let Some(output) = self.layout.active_output() else {
++            return;
++        };
++        self.workspace_history.record(ws.id(), output);
++    }
++
++    /// Finds the workspace that a new window belongs to, or `None` if it has no better place than
++    /// the active one.
++    pub(crate) fn launch_workspace(&mut self, toplevel: &ToplevelSurface) -> Option<WorkspaceId> {
++        let timeout = self.launch_timeout();
++        if timeout.is_zero() || toplevel.parent().is_some() {
++            return None;
++        }
++
++        let surface = toplevel.wl_surface();
++        let process = Process::of_window(surface)?;
++
++        // Windows of a desktop shell belong wherever the user is.
++        if self.has_layer_surfaces(surface) {
++            return None;
++        }
++
++        // The user is looking at this app, but can leave before the window opens.
++        let focused = self.layout.focus();
++        if focused.and_then(|win| Process::of_window(win.toplevel().wl_surface())) == Some(process)
++        {
++            return self.layout.active_workspace().map(|ws| ws.id());
++        }
++
++        let oldest = boottime().saturating_sub(timeout);
++        let started = process.start();
++        let is_young = started.is_some_and(|time| time >= oldest);
++
++        if is_young || is_dialog_like(toplevel) {
++            if let Some(ws) = self.workspace_of(|win| win == process) {
++                return Some(ws);
++            }
++        }
++
++        if is_young {
++            if let Some(ws) = self.launcher_workspace(process) {
++                return Some(ws);
++            }
++        }
++
++        // The unit can be older than the session.
++        let oldest = oldest.max(self.workspace_history.start()?);
++        let launched = process
++            .unit_start(oldest)
++            .or(started)
++            .filter(|time| *time >= oldest)?;
++        self.workspace_at(launched + START_TOLERANCE)
++    }
++
++    /// Finds the workspace for a window that is about to be mapped. `configured` is the one from
++    /// the initial configure.
++    pub(crate) fn map_workspace(
++        &mut self,
++        toplevel: &ToplevelSurface,
++        token: Option<&XdgActivationTokenData>,
++        configured: Option<WorkspaceId>,
++        requested_output: Option<&Output>,
++        has_target: bool,
++    ) -> Option<WorkspaceId> {
++        if self.launch_timeout().is_zero() || toplevel.parent().is_some() {
++            return None;
++        }
++
++        let mut workspace = None;
++        if !has_target {
++            workspace = token.and_then(|token| self.token_workspace(toplevel, token));
++            // Dialogs often set their fixed size only after the initial configure.
++            if workspace.is_none() && is_dialog_like(toplevel) {
++                workspace = self.launch_workspace(toplevel);
++            }
++        }
++        let workspace = workspace.or(configured)?;
++
++        let requested_output =
++            requested_output.filter(|output| self.layout.monitor_for_output(output).is_some());
++        self.layout
++            .workspaces()
++            .find(|(_, _, ws)| ws.id() == workspace)
++            .filter(|(mon, _, _)| {
++                requested_output.is_none_or(|output| mon.is_some_and(|mon| mon.output() == output))
++            })
++            .map(|(_, _, ws)| ws.id())
++    }
++
++    /// Workspace that the user opened this window from, according to the activation token.
++    fn token_workspace(
++        &mut self,
++        toplevel: &ToplevelSurface,
++        token: &XdgActivationTokenData,
++    ) -> Option<WorkspaceId> {
++        let surface = toplevel.wl_surface();
++        let is_own = is_own_token(surface, token);
++
++        if let Some(origin) = token.surface.as_ref().filter(|origin| origin.is_alive()) {
++            let origin = self.find_root_shell_surface(origin);
++            // xwayland-satellite creates tokens for all X11 apps from the last focused one.
++            let process = Process::of_window(surface);
++            if !is_own || (process.is_some() && Process::of_window(&origin) == process) {
++                let workspace = self
++                    .layout
++                    .workspaces()
++                    .find(|(_, _, ws)| {
++                        ws.windows()
++                            .any(|win| *win.toplevel().wl_surface() == origin)
++                    })
++                    .map(|(_, _, ws)| ws.id());
++                if workspace.is_some() {
++                    return workspace;
++                }
++            }
++        }
++
++        if is_own || token.user_data.get::<OriginOnlyMarker>().is_some() {
++            return None;
++        }
++        self.workspace_at(boottime().saturating_sub(token.timestamp.elapsed()))
++    }
++
++    /// Whether an activation must not take the user to a window that opened in the background and
++    /// that they have not visited yet.
++    pub(crate) fn is_background_activation(
++        &self,
++        surface: &WlSurface,
++        token: &XdgActivationTokenData,
++    ) -> bool {
++        let Some((mapped, _)) = self.layout.find_window_and_output(surface) else {
++            return false;
++        };
++        let Some(since) = mapped.background_since() else {
++            return false;
++        };
++
++        // The token is from the launch.
++        if token.timestamp <= since {
++            return true;
++        }
++
++        let process = Process::of_window(surface);
++        let focused = self.layout.focus();
++        let focused = focused.and_then(|win| Process::of_window(win.toplevel().wl_surface()));
++        is_own_token(surface, token) && (process.is_none() || focused != process)
++    }
++
++    pub(crate) fn opens_on_launch_workspace(&self) -> bool {
++        !self.launch_timeout().is_zero()
++    }
++
++    fn workspace_at(&mut self, time: Duration) -> Option<WorkspaceId> {
++        let Entry {
++            workspace, output, ..
++        } = self.workspace_history.at(time)?.clone();
++
++        if self.layout.find_workspace_by_id(workspace).is_some() {
++            return Some(workspace);
++        }
++
++        // Empty workspaces disappear when the user leaves them. Use the empty one at the end, and
++        // remember it for further windows from the same place.
++        let (_, _, last) = self
++            .layout
++            .workspaces()
++            .filter(|(mon, _, _)| mon.is_some_and(|mon| *mon.output() == output))
++            .last()?;
++        let replacement = last.id();
++        self.workspace_history.replace(workspace, replacement);
++        Some(replacement)
++    }
++
++    /// Workspace of the app that started this process.
++    fn launcher_workspace(&self, process: Process) -> Option<WorkspaceId> {
++        if let Some(ws) = process
++            .ancestors()
++            .find_map(|ancestor| self.workspace_of(|win| win == ancestor))
++        {
++            return Some(ws);
++        }
++
++        // The window can belong to a helper process, like in Steam.
++        let mut units: Vec<_> = iter::once(process)
++            .chain(process.ancestors())
++            .filter_map(Process::app_unit)
++            .collect();
++        units.dedup();
++        units
++            .iter()
++            .find_map(|unit| self.workspace_of(|win| win.app_unit().as_ref() == Some(unit)))
++    }
++
++    fn launch_timeout(&self) -> Duration {
++        let secs = self.config.borrow().debug.open_on_launch_workspace_timeout;
++        secs.map_or(DEFAULT_TIMEOUT, |secs| Duration::from_secs(secs.into()))
++    }
++
++    /// Workspace of the most recently focused window whose process matches. Skips desktop shells.
++    fn workspace_of(&self, matches: impl Fn(Process) -> bool) -> Option<WorkspaceId> {
++        self.layout
++            .workspaces()
++            .flat_map(|(_, _, ws)| ws.windows().map(move |win| (win, ws.id())))
++            .filter(|(win, _)| {
++                let surface = win.toplevel().wl_surface();
++                Process::of_window(surface).is_some_and(&matches)
++                    && !self.has_layer_surfaces(surface)
++            })
++            .max_by_key(|(win, _)| win.get_focus_timestamp())
++            .map(|(_, id)| id)
++    }
++
++    fn has_layer_surfaces(&self, surface: &WlSurface) -> bool {
++        let Some(client) = surface.client() else {
++            return false;
++        };
++        self.layout.outputs().any(|output| {
++            layer_map_for_output(output)
++                .layers()
++                .any(|layer| layer.wl_surface().client().as_ref() == Some(&client))
++        })
++    }
++}
++
++/// Whether the token was created by the client of this window.
++fn is_own_token(surface: &WlSurface, token: &XdgActivationTokenData) -> bool {
++    let client = surface.client().map(|client| client.id());
++    client.is_some() && client == token.client_id
++}
++
++/// Whether the window has a fixed height, like most dialogs.
++fn is_dialog_like(toplevel: &ToplevelSurface) -> bool {
++    with_states(toplevel.wl_surface(), |states| {
++        let mut guard = states.cached_state.get::<SurfaceCachedState>();
++        let current = guard.current();
++        current.min_size.h > 0 && current.min_size.h == current.max_size.h
++    })
++}
+diff --git c/src/tests/client.rs i/src/tests/client.rs
+index 7776b6a..b713998 100644
+--- c/src/tests/client.rs
++++ i/src/tests/client.rs
+@@ -13,9 +13,12 @@ use single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSingle
+ use smithay::reexports::wayland_protocols::wp::single_pixel_buffer;
+ use smithay::reexports::wayland_protocols::wp::viewporter::client::wp_viewport::WpViewport;
+ use smithay::reexports::wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
++use smithay::reexports::wayland_protocols::xdg::activation::v1::client::xdg_activation_token_v1::{self, XdgActivationTokenV1};
++use smithay::reexports::wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
+ use smithay::reexports::wayland_protocols::xdg::shell::client::xdg_surface::{self, XdgSurface};
+ use smithay::reexports::wayland_protocols::xdg::shell::client::xdg_toplevel::{self, XdgToplevel};
+ use smithay::reexports::wayland_protocols::xdg::shell::client::xdg_wm_base::{self, XdgWmBase};
++use smithay::reexports::wayland_protocols::xdg::toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
+ use smithay::reexports::wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::{
+     self, ZwlrLayerShellV1,
+ };
+@@ -55,6 +58,9 @@ pub struct State {
+     pub layer_shell: Option<ZwlrLayerShellV1>,
+     pub spbm: Option<WpSinglePixelBufferManagerV1>,
+     pub viewporter: Option<WpViewporter>,
++    pub tag_manager: Option<XdgToplevelTagManagerV1>,
++    pub activation: Option<XdgActivationV1>,
++    pub activation_token: Option<String>,
+ 
+     pub windows: Vec<Window>,
+     pub layers: Vec<LayerSurface>,
+@@ -181,6 +187,9 @@ impl Client {
+             layer_shell: None,
+             spbm: None,
+             viewporter: None,
++            tag_manager: None,
++            activation: None,
++            activation_token: None,
+             windows: Vec::new(),
+             layers: Vec::new(),
+         };
+@@ -369,6 +378,11 @@ impl Window {
+         self.xdg_toplevel.set_parent(parent);
+     }
+ 
++    pub fn set_fixed_size(&self, w: i32, h: i32) {
++        self.xdg_toplevel.set_min_size(w, h);
++        self.xdg_toplevel.set_max_size(w, h);
++    }
++
+     pub fn set_title(&self, title: &str) {
+         self.xdg_toplevel.set_title(title.to_owned());
+     }
+@@ -518,6 +532,12 @@ impl Dispatch<WlRegistry, ()> for State {
+                 } else if interface == WpViewporter::interface().name {
+                     let version = min(version, WpViewporter::interface().version);
+                     state.viewporter = Some(registry.bind(name, version, qh, ()));
++                } else if interface == XdgToplevelTagManagerV1::interface().name {
++                    let version = min(version, XdgToplevelTagManagerV1::interface().version);
++                    state.tag_manager = Some(registry.bind(name, version, qh, ()));
++                } else if interface == XdgActivationV1::interface().name {
++                    let version = min(version, XdgActivationV1::interface().version);
++                    state.activation = Some(registry.bind(name, version, qh, ()));
+                 } else if interface == WlOutput::interface().name {
+                     let version = min(version, WlOutput::interface().version);
+                     let output = registry.bind(name, version, qh, ());
+@@ -560,6 +580,48 @@ impl Dispatch<WlOutput, ()> for State {
+     }
+ }
+ 
++impl Dispatch<XdgActivationV1, ()> for State {
++    fn event(
++        _state: &mut Self,
++        _proxy: &XdgActivationV1,
++        _event: <XdgActivationV1 as wayland_client::Proxy>::Event,
++        _data: &(),
++        _conn: &Connection,
++        _qhandle: &QueueHandle<Self>,
++    ) {
++        unreachable!()
++    }
++}
++
++impl Dispatch<XdgActivationTokenV1, ()> for State {
++    fn event(
++        state: &mut Self,
++        _proxy: &XdgActivationTokenV1,
++        event: <XdgActivationTokenV1 as wayland_client::Proxy>::Event,
++        _data: &(),
++        _conn: &Connection,
++        _qhandle: &QueueHandle<Self>,
++    ) {
++        match event {
++            xdg_activation_token_v1::Event::Done { token } => state.activation_token = Some(token),
++            _ => unreachable!(),
++        }
++    }
++}
++
++impl Dispatch<XdgToplevelTagManagerV1, ()> for State {
++    fn event(
++        _state: &mut Self,
++        _proxy: &XdgToplevelTagManagerV1,
++        _event: <XdgToplevelTagManagerV1 as wayland_client::Proxy>::Event,
++        _data: &(),
++        _conn: &Connection,
++        _qhandle: &QueueHandle<Self>,
++    ) {
++        unreachable!()
++    }
++}
++
+ impl Dispatch<WlCompositor, ()> for State {
+     fn event(
+         _state: &mut Self,
+diff --git c/src/tests/launch_workspace.rs i/src/tests/launch_workspace.rs
+new file mode 100644
+index 0000000..d38db0a
+--- /dev/null
++++ i/src/tests/launch_workspace.rs
+@@ -0,0 +1,666 @@
++use std::process::{Child, Command, Stdio};
++use std::thread;
++use std::time::Duration;
++
++use niri_config::Config;
++use smithay::reexports::wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
++use wayland_client::protocol::wl_surface::WlSurface;
++
++use super::client::ClientId;
++use super::*;
++use crate::layout::workspace::WorkspaceId;
++use crate::utils::with_toplevel_role;
++
++struct App {
++    process: Child,
++}
++
++impl App {
++    fn launch() -> Self {
++        let process = Command::new("sleep").arg("10").spawn().unwrap();
++        // Longer than the tolerance for start times.
++        thread::sleep(Duration::from_millis(100));
++        Self { process }
++    }
++
++    /// Launches a shell that runs another process, and returns the PID of the latter.
++    fn launch_nested() -> (Self, u32) {
++        let process = Command::new("sh")
++            .args(["-c", "sleep 10 & wait"])
++            .stdout(Stdio::null())
++            .stderr(Stdio::null())
++            .spawn()
++            .unwrap();
++        thread::sleep(Duration::from_millis(200));
++        let pid = process.id();
++        let children = std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).unwrap();
++        (Self { process }, children.trim().parse().unwrap())
++    }
++
++    fn pid(&self) -> u32 {
++        self.process.id()
++    }
++}
++
++impl Drop for App {
++    fn drop(&mut self) {
++        let _ = self.process.kill();
++        let _ = self.process.wait();
++    }
++}
++
++impl Fixture {
++    fn open(&mut self, id: ClientId, title: &str, pid: u32) -> WlSurface {
++        self.open_with(id, title, pid, |_| ())
++    }
++
++    fn open_with(
++        &mut self,
++        id: ClientId,
++        title: &str,
++        pid: u32,
++        before_map: impl FnOnce(&client::Window),
++    ) -> WlSurface {
++        let surface = self.configure(id, title, pid);
++        before_map(self.client(id).window(&surface));
++        self.map(id, &surface);
++        surface
++    }
++
++    fn configure(&mut self, id: ClientId, title: &str, pid: u32) -> WlSurface {
++        let client = self.client(id);
++        let tags = client.state.tag_manager.clone().unwrap();
++        let window = client.create_window();
++        let surface = window.surface.clone();
++        window.set_title(title);
++        tags.set_toplevel_tag(&window.xdg_toplevel, format!("x11-pid:{pid}"));
++        window.commit();
++        self.roundtrip(id);
++        surface
++    }
++
++    fn map(&mut self, id: ClientId, surface: &WlSurface) {
++        let window = self.client(id).window(surface);
++        window.attach_new_buffer();
++        window.set_size(100, 100);
++        window.ack_last_and_commit();
++        self.double_roundtrip(id);
++        self.niri_complete_animations();
++    }
++
++    /// Activates a window with a token that was requested by another window.
++    fn activate_from(&mut self, id: ClientId, origin: &WlSurface, surface: &WlSurface) {
++        let client = self.client(id);
++        let activation = client.state.activation.clone().unwrap();
++        let token = activation.get_activation_token(&client.qh, ());
++        token.set_surface(origin);
++        token.commit();
++        self.roundtrip(id);
++        let token = self.client(id).state.activation_token.take().unwrap();
++        activation.activate(token, surface);
++        self.roundtrip(id);
++    }
++
++    fn active(&mut self) -> WorkspaceId {
++        self.niri().layout.active_workspace().unwrap().id()
++    }
++
++    fn switch_to(&mut self, idx: usize) {
++        self.niri().layout.switch_workspace(idx);
++        self.niri_complete_animations();
++        self.niri_state().refresh_and_flush_clients();
++    }
++
++    /// Returns the workspace and urgency of a window.
++    fn placement(&mut self, title: &str) -> (WorkspaceId, bool) {
++        let layout = &self.niri().layout;
++        layout
++            .workspaces()
++            .flat_map(|(_, _, ws)| ws.windows().map(move |win| (ws.id(), win)))
++            .find(|(_, win)| {
++                with_toplevel_role(win.toplevel(), |role| role.title.as_deref() == Some(title))
++            })
++            .map(|(id, win)| (id, win.is_urgent()))
++            .unwrap()
++    }
++}
++
++/// Two workspaces with a window each, the first one is active.
++fn setup(config: Config) -> (Fixture, ClientId, [WorkspaceId; 2], [App; 2]) {
++    let mut f = Fixture::with_config(config);
++    f.add_output(1, (1920, 1080));
++    let id = f.add_client();
++    f.dispatch();
++
++    let first = App::launch();
++    f.open(id, "first", first.pid());
++    let ws1 = f.active();
++    f.switch_to(1);
++    let second = App::launch();
++    f.open(id, "second", second.pid());
++    let ws2 = f.active();
++    f.switch_to(0);
++    assert_eq!(f.active(), ws1);
++    assert_ne!(ws1, ws2);
++    (f, id, [ws1, ws2], [first, second])
++}
++
++#[test]
++fn slow_app_opens_where_launched() {
++    let (mut f, id, [ws1, ws2], _apps) = setup(Config::default());
++    let app = App::launch();
++    f.switch_to(1);
++    f.open(id, "slow", app.pid());
++    assert_eq!(f.placement("slow"), (ws1, true));
++    assert_eq!(f.active(), ws2);
++}
++
++#[test]
++fn without_switching_opens_focused() {
++    let (mut f, id, [ws1, _], _apps) = setup(Config::default());
++    let app = App::launch();
++    f.open(id, "app", app.pid());
++    assert_eq!(f.placement("app"), (ws1, false));
++    let focus = f.niri().layout.focus().unwrap();
++    let title = with_toplevel_role(focus.toplevel(), |role| role.title.clone());
++    assert_eq!(title.as_deref(), Some("app"));
++}
++
++#[test]
++fn zero_timeout_disables() {
++    let config = Config::parse_mem("debug { open-on-launch-workspace-timeout 0; }").unwrap();
++    let (mut f, id, [_, ws2], _apps) = setup(config);
++    let app = App::launch();
++    f.switch_to(1);
++    f.open(id, "slow", app.pid());
++    assert_eq!(f.placement("slow"), (ws2, false));
++}
++
++#[test]
++fn old_process_opens_on_active() {
++    let config = Config::parse_mem("debug { open-on-launch-workspace-timeout 1; }").unwrap();
++    let (mut f, id, [_, ws2], _apps) = setup(config);
++    let app = App::launch();
++    f.switch_to(1);
++    thread::sleep(Duration::from_millis(1200));
++    f.open(id, "late", app.pid());
++    assert_eq!(f.placement("late"), (ws2, false));
++}
++
++#[test]
++fn child_opens_next_to_launcher() {
++    let (mut f, id, [ws1, ws2], _apps) = setup(Config::default());
++    let (launcher, child) = App::launch_nested();
++    f.open(id, "launcher", launcher.pid());
++    // Move the launcher, so that this differs from where the processes started.
++    f.niri().layout.move_to_workspace_down(true);
++    f.niri_complete_animations();
++    f.dispatch();
++    assert_eq!(f.placement("launcher").0, ws2);
++    f.switch_to(0);
++    f.open(id, "game", child);
++    assert_eq!(f.placement("game"), (ws2, true));
++    assert_eq!(f.active(), ws1);
++}
++
++#[test]
++fn dialog_opens_with_its_app() {
++    let config = Config::parse_mem("debug { open-on-launch-workspace-timeout 1; }").unwrap();
++    let (mut f, id, [ws1, ws2], [first, _]) = setup(config);
++    f.switch_to(1);
++    thread::sleep(Duration::from_millis(1200));
++    f.open_with(id, "dialog", first.pid(), |win| {
++        win.set_fixed_size(100, 100)
++    });
++    f.open(id, "normal", first.pid());
++    assert_eq!(f.placement("dialog"), (ws1, true));
++    assert_eq!(f.placement("normal"), (ws2, false));
++}
++
++#[test]
++fn dialog_follows_moved_app() {
++    let (mut f, id, [ws1, ws2], _apps) = setup(Config::default());
++    let app = App::launch();
++    f.open(id, "app", app.pid());
++    f.niri().layout.move_to_workspace_down(true);
++    f.niri_complete_animations();
++    f.dispatch();
++    assert_eq!(f.placement("app").0, ws2);
++    f.switch_to(0);
++    f.open_with(id, "dialog", app.pid(), |win| win.set_fixed_size(100, 100));
++    assert_eq!(f.placement("dialog"), (ws2, true));
++    assert_eq!(f.active(), ws1);
++}
++
++#[test]
++fn switching_before_window_maps() {
++    let (mut f, id, [ws1, ws2], [first, _]) = setup(Config::default());
++    let surface = f.configure(id, "viewer", first.pid());
++    f.switch_to(1);
++    f.map(id, &surface);
++    assert_eq!(f.placement("viewer"), (ws1, true));
++    assert_eq!(f.active(), ws2);
++}
++
++#[test]
++fn opens_next_to_origin_window() {
++    let config = Config::parse_mem("debug { open-on-launch-workspace-timeout 1; }").unwrap();
++    let (mut f, id, [ws1, ws2], [first, second]) = setup(config);
++    let origin = f.client(id).state.windows[0].surface.clone();
++    f.switch_to(1);
++    thread::sleep(Duration::from_millis(1200));
++
++    let surface = f.configure(id, "viewer", first.pid());
++    f.activate_from(id, &origin, &surface);
++    f.map(id, &surface);
++    assert_eq!(f.placement("viewer"), (ws1, true));
++
++    // Same connection but another process, like X11 apps.
++    let surface = f.configure(id, "other", second.pid());
++    f.activate_from(id, &origin, &surface);
++    f.map(id, &surface);
++    assert_eq!(f.placement("other").0, ws2);
++    assert_eq!(f.active(), ws2);
++}
++
++#[test]
++fn shell_windows_open_on_active() {
++    let (mut f, _, [_, ws2], _apps) = setup(Config::default());
++    let id = f.add_client();
++    let layer = f.client(id).create_layer(None, Layer::Top, "bar");
++    let surface = layer.surface.clone();
++    layer.set_configure_props(client::LayerConfigureProps {
++        size: Some((100, 100)),
++        ..Default::default()
++    });
++    layer.commit();
++    f.roundtrip(id);
++    let layer = f.client(id).layer(&surface);
++    layer.attach_new_buffer();
++    layer.set_size(100, 100);
++    layer.ack_last_and_commit();
++    f.double_roundtrip(id);
++
++    let app = App::launch();
++    f.switch_to(1);
++    f.open(id, "settings", app.pid());
++    assert_eq!(f.placement("settings"), (ws2, false));
++}
++
++#[test]
++fn window_rule_wins() {
++    let config = Config::parse_mem(
++        r#"
++        workspace "named"
++        window-rule {
++            match title="slow"
++            open-on-workspace "named"
++        }
++        "#,
++    )
++    .unwrap();
++    let (mut f, id, _, _apps) = setup(config);
++    let named = f
++        .niri()
++        .layout
++        .find_workspace_by_name("named")
++        .unwrap()
++        .1
++        .id();
++    f.switch_to(1);
++    let app = App::launch();
++    f.switch_to(0);
++    f.open(id, "slow", app.pid());
++    assert_eq!(f.placement("slow").0, named);
++}
++
++#[test]
++fn removed_empty_workspace_is_replaced() {
++    let (mut f, id, [ws1, ws2], _apps) = setup(Config::default());
++    f.switch_to(1);
++    let window = &f.client(id).state.windows[1];
++    window.attach_null();
++    window.commit();
++    f.double_roundtrip(id);
++    f.niri_complete_animations();
++    assert_eq!(f.active(), ws2);
++
++    let app = App::launch();
++    f.switch_to(0);
++    assert!(f.niri().layout.find_workspace_by_id(ws2).is_none());
++
++    f.open(id, "splash", app.pid());
++    f.open(id, "main", app.pid());
++    let (ws, urgent) = f.placement("main");
++    assert!(urgent);
++    assert_ne!(ws, ws1);
++    assert_eq!(f.placement("splash").0, ws);
++    assert_eq!(f.active(), ws1);
++}
++impl Fixture {
++    fn output_of(&mut self, title: &str) -> String {
++        let layout = &self.niri().layout;
++        layout
++            .workspaces()
++            .find(|(_, _, ws)| {
++                ws.windows().any(|win| {
++                    with_toplevel_role(win.toplevel(), |r| r.title.as_deref() == Some(title))
++                })
++            })
++            .and_then(|(m, _, _)| m.map(|m| m.output().name()))
++            .unwrap()
++    }
++    fn focused_title(&mut self) -> Option<String> {
++        let f = self.niri().layout.focus()?;
++        with_toplevel_role(f.toplevel(), |r| r.title.clone())
++    }
++    fn external_token(&mut self) -> String {
++        let (t, _) = self.niri().activation_state.create_external_token(None);
++        t.as_str().to_owned()
++    }
++    fn activate_with(&mut self, id: ClientId, token: String, surface: &WlSurface) {
++        let a = self.client(id).state.activation.clone().unwrap();
++        a.activate(token, surface);
++        self.roundtrip(id);
++    }
++}
++
++fn timeout0() -> Config {
++    Config::parse_mem("debug { open-on-launch-workspace-timeout 0; }").unwrap()
++}
++
++/// fullscreen on output 2 requested up front, origin window on output 1.
++fn fullscreen_output(config: &str, late: bool, with_token: bool) {
++    let (mut f, id, _, [first, _]) = setup(Config::parse_mem(config).unwrap());
++    f.add_output(2, (1280, 720));
++    f.dispatch();
++    f.double_roundtrip(id);
++    let name2 = f.niri_output(2).name();
++    let out2 = f
++        .client(id)
++        .state
++        .outputs
++        .iter()
++        .find(|(_, n)| **n == name2)
++        .map(|(o, _)| o.clone())
++        .unwrap();
++    let origin = f.client(id).state.windows[0].surface.clone();
++    let client = f.client(id);
++    let tags = client.state.tag_manager.clone().unwrap();
++    let w = client.create_window();
++    let surface = w.surface.clone();
++    w.set_title("game");
++    tags.set_toplevel_tag(&w.xdg_toplevel, format!("x11-pid:{}", first.pid()));
++    if !late {
++        w.set_fullscreen(Some(&out2));
++    }
++    w.commit();
++    f.double_roundtrip(id);
++    if late {
++        f.client(id).window(&surface).set_fullscreen(Some(&out2));
++        f.double_roundtrip(id);
++    }
++    if with_token {
++        f.activate_from(id, &origin, &surface);
++    }
++    f.map(id, &surface);
++    assert_eq!(
++        f.output_of("game"),
++        name2,
++        "late: {late}, token: {with_token}"
++    );
++}
++
++#[test]
++fn requested_fullscreen_output_wins() {
++    for late in [false, true] {
++        for with_token in [false, true] {
++            fullscreen_output("", late, with_token);
++            fullscreen_output("workspace \"named\"", late, with_token);
++        }
++    }
++}
++
++/// background window activates itself after mapping, with the token it was launched with.
++#[test]
++fn launch_token_does_not_switch_workspace() {
++    let (mut f, id, [ws1, ws2], _apps) = setup(Config::default());
++    let token = f.external_token();
++    let app = App::launch();
++    f.switch_to(1);
++    let s = f.open(id, "app", app.pid());
++    assert_eq!(f.placement("app"), (ws1, true));
++    assert_eq!(f.active(), ws2);
++    f.activate_with(id, token, &s);
++    f.niri_complete_animations();
++    assert_eq!(f.active(), ws2, "workspace switched by activation");
++}
++
++/// running young app asked for a new window from another workspace, with a fresh token.
++#[test]
++fn new_window_opens_where_requested() {
++    let (mut f, id, [_, ws2], [first, _]) = setup(Config::default());
++    f.switch_to(1);
++    let token = f.external_token();
++    let s = f.configure(id, "new", first.pid());
++    f.activate_with(id, token, &s);
++    f.map(id, &s);
++    assert_eq!(f.placement("new"), (ws2, false));
++}
++
++/// second normal window of a moved young app.
++#[test]
++fn second_window_follows_moved_app() {
++    let (mut f, id, [_, ws2], _apps) = setup(Config::default());
++    let app = App::launch();
++    f.open(id, "app", app.pid());
++    f.niri().layout.move_to_workspace_down(true);
++    f.niri_complete_animations();
++    f.dispatch();
++    assert_eq!(f.placement("app").0, ws2);
++    f.switch_to(2);
++    f.open(id, "normal", app.pid());
++    assert_eq!(f.placement("normal").0, ws2);
++}
++
++/// app started by a shell that has its own settings window elsewhere.
++#[test]
++fn child_of_shell_ignores_shell_windows() {
++    let (mut f, app_client, [_, ws2], _apps) = setup(Config::default());
++    let id = f.add_client();
++    let layer = f.client(id).create_layer(None, Layer::Top, "bar");
++    let surface = layer.surface.clone();
++    layer.set_configure_props(client::LayerConfigureProps {
++        size: Some((100, 100)),
++        ..Default::default()
++    });
++    layer.commit();
++    f.roundtrip(id);
++    let layer = f.client(id).layer(&surface);
++    layer.attach_new_buffer();
++    layer.set_size(100, 100);
++    layer.ack_last_and_commit();
++    f.double_roundtrip(id);
++    let process = Command::new("sh")
++        .args(["-c", "sleep 0.5; sleep 10 & wait"])
++        .spawn()
++        .unwrap();
++    let shell = App { process };
++    f.open(id, "settings", shell.pid());
++    f.switch_to(1);
++    // The shell starts the app here.
++    thread::sleep(Duration::from_millis(800));
++    let path = format!("/proc/{0}/task/{0}/children", shell.pid());
++    let children = std::fs::read_to_string(path).unwrap();
++    let child = children.trim().parse().unwrap();
++    f.open(app_client, "app", child);
++    assert_eq!(f.placement("app"), (ws2, false));
++}
++
++/// stale token must not replace a valid one. Stock ignores it.
++fn stale_after_valid(config: Config) -> Option<String> {
++    let (mut f, id, _, [first, _]) = setup(config);
++    let valid = f.external_token();
++    let s = f.configure(id, "app", first.pid());
++    f.activate_with(id, valid, &s);
++    // Stale: insert a token like token_created() does for an old serial.
++    let data = smithay::wayland::xdg_activation::XdgActivationTokenData::default();
++    data.user_data
++        .insert_if_missing(|| crate::handlers::OriginOnlyMarker);
++    let stale = {
++        let (t, _) = f.niri().activation_state.create_external_token(data);
++        t.as_str().to_owned()
++    };
++    f.activate_with(id, stale, &s);
++    f.map(id, &s);
++    f.focused_title()
++}
++
++#[test]
++fn stale_token_keeps_valid_one() {
++    let c = Config::parse_mem(
++        "debug { open-on-launch-workspace-timeout 0; strict-new-window-focus-policy; }",
++    )
++    .unwrap();
++    assert_eq!(stale_after_valid(c).as_deref(), Some("app"));
++}
++
++/// parent set between configure and map, on the visible workspace.
++fn late_parent(config: Config) -> (Option<String>, bool) {
++    let (mut f, id, _, _apps) = setup(config);
++    let app = App::launch();
++    f.open(id, "app", app.pid());
++    f.niri().layout.move_to_workspace_down(true);
++    f.niri_complete_animations();
++    f.dispatch();
++    // Go to the empty workspace, then the dialog is configured, then go to the app.
++    f.switch_to(2);
++    let s = f.configure(id, "dialog", app.pid());
++    f.switch_to(1);
++    let parent = f.client(id).state.windows[2].xdg_toplevel.clone();
++    f.client(id).window(&s).set_parent(Some(&parent));
++    f.map(id, &s);
++    let u = f.placement("dialog").1;
++    (f.focused_title(), u)
++}
++
++#[test]
++fn late_parent_wins() {
++    let a = late_parent(timeout0());
++    let b = late_parent(Config::default());
++    assert_eq!(a, b, "stock vs patched");
++}
++
++/// no outputs.
++fn no_outputs(config: Config) -> (Option<String>, bool) {
++    let (mut f, id, _, _apps) = setup(config);
++    let app = App::launch();
++    let out = f.niri_output(1);
++    f.niri().remove_output(&out);
++    f.dispatch();
++    f.open(id, "app", app.pid());
++    f.add_output(1, (1920, 1080));
++    f.dispatch();
++    f.double_roundtrip(id);
++    let u = f.placement("app").1;
++    (f.focused_title(), u)
++}
++
++#[test]
++fn without_outputs_keeps_focus() {
++    let a = no_outputs(timeout0());
++    let b = no_outputs(Config::default());
++    assert_eq!(a, b, "stock vs patched");
++}
++
++/// Launch workspace on another output.
++#[test]
++fn launch_workspace_on_other_output() {
++    let (mut f, id, [ws1, _], _apps) = setup(Config::default());
++    f.add_output(2, (1280, 720));
++    f.dispatch();
++    let app = App::launch();
++    f.niri_focus_output(2);
++    f.niri_state().refresh_and_flush_clients();
++    let s = f.configure(id, "app", app.pid());
++    f.map(id, &s);
++    assert_eq!(f.placement("app"), (ws1, true));
++    let out1 = f.niri_output(1);
++    assert_ne!(f.niri().layout.active_output(), Some(&out1));
++    // unplug the launch output while another one starts
++    let app2 = App::launch();
++    f.niri().remove_output(&out1);
++    f.dispatch();
++    f.open(id, "app2", app2.pid());
++}
++
++/// tray app remapped from another workspace while young.
++#[test]
++fn window_from_tray_opens_where_requested() {
++    let (mut f, id, [_, ws2], [first, _]) = setup(Config::default());
++    let s = f.client(id).state.windows[0].surface.clone();
++    let w = f.client(id).window(&s);
++    w.attach_null();
++    w.commit();
++    f.double_roundtrip(id);
++    f.niri_complete_animations();
++    f.switch_to(1);
++    let token = f.external_token();
++    let tags = f.client(id).state.tag_manager.clone().unwrap();
++    let w = f.client(id).window(&s);
++    w.set_title("first");
++    tags.set_toplevel_tag(&w.xdg_toplevel, format!("x11-pid:{}", first.pid()));
++    w.commit();
++    f.double_roundtrip(id);
++    f.activate_with(id, token, &s);
++    f.map(id, &s);
++    assert_eq!(f.placement("first"), (ws2, false));
++}
++
++/// The window of Steam belongs to a helper process, not to the one that starts games.
++#[test]
++fn game_opens_next_to_steam() {
++    let unit = format!("--unit=app-niri-test-{}", std::process::id());
++    let script = "sleep 20 & sleep 1; sleep 20 & wait";
++    let args = ["--user", "--scope", "-q", &unit, "sh", "-c", script];
++    let Ok(process) = Command::new("systemd-run").args(args).spawn() else {
++        eprintln!("skipped, needs systemd-run");
++        return;
++    };
++    let steam = App { process };
++    let path = format!("/proc/{0}/task/{0}/children", steam.pid());
++    let children = || -> Vec<u32> {
++        let children = std::fs::read_to_string(&path).unwrap();
++        let pids = children.split_whitespace();
++        pids.map(|pid| pid.parse().unwrap()).collect()
++    };
++    let (mut f, id, [ws1, _], _apps) = setup(Config::default());
++    thread::sleep(Duration::from_millis(200));
++    let helper = children()[0];
++    f.open(id, "steam", helper);
++    assert_eq!(f.placement("steam").0, ws1);
++
++    f.switch_to(1);
++    thread::sleep(Duration::from_millis(1200));
++    let game = *children().last().unwrap();
++    assert_ne!(game, helper);
++    f.open(id, "game", game);
++    let placement = f.placement("game");
++    for pid in children() {
++        unsafe { libc::kill(pid as i32, libc::SIGTERM) };
++    }
++    assert_eq!(placement, (ws1, true));
++}
++
++#[test]
++fn later_token_activates_background_window() {
++    let (mut f, id, [ws1, ws2], _apps) = setup(Config::default());
++    let app = App::launch();
++    f.switch_to(1);
++    let surface = f.open(id, "app", app.pid());
++    assert_eq!(f.active(), ws2);
++    let token = f.external_token();
++    f.activate_with(id, token, &surface);
++    f.niri_complete_animations();
++    assert_eq!(f.active(), ws1);
++}
+diff --git c/src/tests/mod.rs i/src/tests/mod.rs
+index 92a4056..c91093d 100644
+--- c/src/tests/mod.rs
++++ i/src/tests/mod.rs
+@@ -7,6 +7,7 @@ mod server;
+ mod animations;
+ mod floating;
+ mod fullscreen;
++mod launch_workspace;
+ mod layer_shell;
+ mod remove_output;
+ mod transactions;
+diff --git c/src/tests/window_opening.rs i/src/tests/window_opening.rs
+index 43b8834..d6af9ea 100644
+--- c/src/tests/window_opening.rs
++++ i/src/tests/window_opening.rs
+@@ -306,7 +306,9 @@ window-rule {{
+ 
+     snapshot_desc.push(format!("config:{config}"));
+ 
+-    let config = Config::parse_mem(&config).unwrap();
++    let mut config = Config::parse_mem(&config).unwrap();
++    // The parent belongs to the same process.
++    config.debug.open_on_launch_workspace_timeout = Some(0);
+ 
+     let mut f = Fixture::with_config(config);
+     f.add_output(1, (1280, 720));
+diff --git c/src/utils/mod.rs i/src/utils/mod.rs
+index bbeac5b..5e69d55 100644
+--- c/src/utils/mod.rs
++++ i/src/utils/mod.rs
+@@ -37,6 +37,7 @@ use crate::handlers::KdeDecorationsModeState;
+ use crate::niri::ClientState;
+ 
+ pub mod id;
++pub(crate) mod process;
+ pub mod region;
+ pub mod scale;
+ pub mod signals;
+diff --git c/src/utils/process.rs i/src/utils/process.rs
+new file mode 100644
+index 0000000..3c8d0b7
+--- /dev/null
++++ i/src/utils/process.rs
+@@ -0,0 +1,105 @@
++use std::path::{Path, PathBuf};
++use std::time::{Duration, SystemTime, UNIX_EPOCH};
++use std::{fs, iter};
++
++use smithay::reexports::rustix::time::{clock_gettime, ClockId};
++use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
++use smithay::wayland::compositor::with_states;
++use smithay::wayland::xdg_toplevel_tag::XdgToplevelTagSurfaceData;
++
++use super::get_credentials_for_surface;
++
++const MAX_ANCESTORS: usize = 64;
++
++/// Toplevel tag prefix that xwayland-satellite uses to pass the PID of the X11 client.
++const X11_PID_TAG: &str = "x11-pid:";
++
++pub(crate) fn boottime() -> Duration {
++    let ts = clock_gettime(ClockId::Boottime);
++    Duration::new(ts.tv_sec as u64, ts.tv_nsec as u32)
++}
++
++/// A process ID. All times are `CLOCK_BOOTTIME`.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub(crate) struct Process(i32);
++
++impl Process {
++    pub(crate) fn of_window(surface: &WlSurface) -> Option<Self> {
++        let tag = with_states(surface, |states| {
++            let data = states.data_map.get::<XdgToplevelTagSurfaceData>()?;
++            data.tag()
++        });
++        if let Some(pid) = tag.as_deref().and_then(|tag| tag.strip_prefix(X11_PID_TAG)) {
++            // The connection belongs to xwayland-satellite, so don't fall back to its PID.
++            return pid.parse().ok().filter(|pid| *pid > 0).map(Self);
++        }
++
++        get_credentials_for_surface(surface).map(|creds| Self(creds.pid))
++    }
++
++    pub(crate) fn start(self) -> Option<Duration> {
++        let ticks = self.stat_field(22)?;
++        let per_second = u64::try_from(unsafe { libc::sysconf(libc::_SC_CLK_TCK) }).ok()?;
++        let subsec = Duration::from_secs(ticks % per_second) / per_second as u32;
++        Some(Duration::from_secs(ticks / per_second) + subsec)
++    }
++
++    pub(crate) fn ancestors(self) -> impl Iterator<Item = Self> {
++        iter::successors(self.parent(), |process| process.parent()).take(MAX_ANCESTORS)
++    }
++
++    /// Returns when the systemd unit of this process started, if that was not before `oldest`.
++    pub(crate) fn unit_start(self, oldest: Duration) -> Option<Duration> {
++        let path = Path::new("/sys/fs/cgroup").join(self.cgroup()?);
++
++        let modified = fs::metadata(&path).ok()?.modified().ok()?;
++        let modified = modified.duration_since(UNIX_EPOCH).ok()?;
++        let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
++        let created = boottime().saturating_sub(now.saturating_sub(modified));
++        if created < oldest {
++            return None;
++        }
++
++        // systemd can touch the cgroup later, so also check the processes in it.
++        let procs = fs::read_to_string(path.join("cgroup.procs")).ok()?;
++        procs
++            .lines()
++            .filter_map(|pid| Self(pid.parse().ok()?).start())
++            .chain([created])
++            .min()
++            .filter(|time| *time >= oldest)
++    }
++
++    /// Returns the cgroup of the systemd unit that a desktop started this app in.
++    ///
++    /// See <https://systemd.io/DESKTOP_ENVIRONMENTS/> for the naming.
++    pub(crate) fn app_unit(self) -> Option<PathBuf> {
++        let cgroup = self.cgroup()?;
++        let unit = cgroup.ancestors().find(|path| {
++            let name = path.file_name().and_then(|name| name.to_str());
++            name.is_some_and(|name| {
++                name.starts_with("app-") && (name.ends_with(".scope") || name.ends_with(".service"))
++            })
++        })?;
++        Some(unit.to_owned())
++    }
++
++    fn cgroup(self) -> Option<PathBuf> {
++        let cgroup = fs::read_to_string(format!("/proc/{}/cgroup", self.0)).ok()?;
++        let path = cgroup.lines().find_map(|line| line.strip_prefix("0::/"))?;
++        Some(path.into())
++    }
++
++    fn parent(self) -> Option<Self> {
++        let pid = self.stat_field(4)?.try_into().ok()?;
++        (pid > 1).then_some(Self(pid))
++    }
++
++    /// Returns a field of `/proc/<pid>/stat`, numbered as in proc_pid_stat(5).
++    fn stat_field(self, field: usize) -> Option<u64> {
++        let stat = fs::read_to_string(format!("/proc/{}/stat", self.0)).ok()?;
++        // The process name can contain spaces and parentheses.
++        let (_, rest) = stat.rsplit_once(')')?;
++        rest.split_ascii_whitespace().nth(field - 3)?.parse().ok()
++    }
++}
+diff --git c/src/window/mapped.rs i/src/window/mapped.rs
+index a3e8215..52e5bd4 100644
+--- c/src/window/mapped.rs
++++ i/src/window/mapped.rs
+@@ -1,5 +1,5 @@
+ use std::cell::{Cell, Ref, RefCell};
+-use std::time::Duration;
++use std::time::{Duration, Instant};
+ 
+ use niri_config::{Color, Config, CornerRadius, GradientInterpolation, WindowRule};
+ use smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement;
+@@ -88,6 +88,9 @@ pub struct Mapped {
+     /// Whether this has an urgent indicator.
+     is_urgent: bool,
+ 
++    /// When this window opened in the background, if the user has not focused it since.
++    background_since: Option<Instant>,
++
+     /// Whether this window has the keyboard focus.
+     is_focused: bool,
+ 
+@@ -286,6 +289,7 @@ impl Mapped {
+             needs_frame_callback: false,
+             offscreen_data: RefCell::new(None),
+             is_urgent: false,
++            background_since: None,
+             is_focused: false,
+             is_active_in_column: true,
+             is_floating: false,
+@@ -399,6 +403,7 @@ impl Mapped {
+ 
+         self.is_focused = is_focused;
+         self.is_urgent = false;
++        self.background_since = None;
+         self.need_to_recompute_rules = true;
+     }
+ 
+@@ -613,6 +618,15 @@ impl Mapped {
+         self.need_to_recompute_rules |= changed;
+     }
+ 
++    pub(crate) fn set_opened_in_background(&mut self) {
++        self.background_since = Some(Instant::now());
++        self.set_urgent(true);
++    }
++
++    pub(crate) fn background_since(&self) -> Option<Instant> {
++        self.background_since
++    }
++
+     pub fn is_urgent(&self) -> bool {
+         self.is_urgent
+     }
+diff --git c/src/window/unmapped.rs i/src/window/unmapped.rs
+index d1918f5..dbcaeb6 100644
+--- c/src/window/unmapped.rs
++++ i/src/window/unmapped.rs
+@@ -5,6 +5,7 @@ use smithay::wayland::shell::xdg::ToplevelSurface;
+ use smithay::wayland::xdg_activation::XdgActivationTokenData;
+ 
+ use super::ResolvedWindowRules;
++use crate::layout::workspace::WorkspaceId;
+ 
+ #[derive(Debug)]
+ pub struct Unmapped {
+@@ -12,6 +13,10 @@ pub struct Unmapped {
+     pub state: InitialConfigureState,
+     /// Activation token, if one was used on this unmapped window.
+     pub activation_token_data: Option<XdgActivationTokenData>,
++    /// Workspace that the app was launched from.
++    pub launch_workspace: Option<WorkspaceId>,
++    /// Output that the window requested for fullscreen.
++    pub requested_output: Option<Output>,
+ }
+ 
+ #[allow(clippy::large_enum_variant)]
+@@ -87,6 +92,8 @@ impl Unmapped {
+                 wants_maximized: false,
+             },
+             activation_token_data: None,
++            launch_workspace: None,
++            requested_output: None,
+         }
+     }
+ 
