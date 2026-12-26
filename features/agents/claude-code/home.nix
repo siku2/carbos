@@ -126,6 +126,7 @@ in
         }
       ];
       askUserQuestionTimeout = "10m";
+      cleanupPeriodDays = 180;
       enableArtifact = false;
       feedbackDrafts = "off";
       feedbackSurveyRate = 0;
