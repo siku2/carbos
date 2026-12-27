@@ -20,7 +20,6 @@
     remote
     shell
     system
-    thinkpad
     vault
   ]);
 
