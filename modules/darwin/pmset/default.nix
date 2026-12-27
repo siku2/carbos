@@ -1,48 +1,45 @@
 { config, lib, ... }:
 let
+  inherit (lib) mkOption types;
+
   cfg = config.carbos.pmset;
 
-  settingsType =
-    with lib.types;
-    attrsOf (oneOf [
-      bool
-      int
-      str
-    ]);
+  # Null keeps the macOS default.
+  setting =
+    type: description:
+    mkOption {
+      type = types.nullOr type;
+      default = null;
+      inherit description;
+    };
 
-  toValue = value: if lib.isBool value then (if value then "1" else "0") else toString value;
+  source = {
+    sleep = setting types.ints.unsigned "Idle minutes until the system sleeps. 0 is never.";
+    displaySleep = setting types.ints.unsigned "Idle minutes until the display sleeps. 0 is never.";
+    lowPowerMode = setting types.bool "Reduce energy use at the cost of speed.";
+  };
 
   apply =
     flag: settings:
-    lib.optionalString (settings != { }) ''
+    let
+      args = lib.concatMapAttrs (name: value: lib.optionalAttrs (value != null) { ${name} = value; }) {
+        inherit (settings) sleep;
+        displaysleep = settings.displaySleep;
+        lowpowermode = lib.mapNullable (on: if on then 1 else 0) settings.lowPowerMode;
+      };
+    in
+    lib.optionalString (args != { }) ''
       /usr/bin/pmset ${flag} ${
-        lib.concatStringsSep " " (
-          lib.mapAttrsToList (name: value: "${name} ${lib.escapeShellArg (toValue value)}") settings
-        )
+        lib.concatStringsSep " " (lib.mapAttrsToList (name: value: "${name} ${toString value}") args)
       }
     '';
 in
 {
   options.carbos.pmset = {
     enable = lib.mkEnableOption "managing all pmset settings. Anything not declared is reset to the macOS default on activation";
-
-    all = lib.mkOption {
-      type = settingsType;
-      default = { };
-      description = "Settings for every power source (`pmset -a`).";
-    };
-
-    ac = lib.mkOption {
-      type = settingsType;
-      default = { };
-      description = "Settings for AC power (`pmset -c`).";
-    };
-
-    battery = lib.mkOption {
-      type = settingsType;
-      default = { };
-      description = "Settings for battery power (`pmset -b`).";
-    };
+    all = source;
+    ac = source;
+    battery = source;
   };
 
   config = lib.mkIf cfg.enable {
