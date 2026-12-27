@@ -22,7 +22,6 @@
     desktop
     dev
     firefox
-    firmware
     gaming
     git
     kernel

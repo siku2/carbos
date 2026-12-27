@@ -206,46 +206,48 @@ in
     description = "Devices whose firmware the firmware command updates.";
   };
 
-  config = lib.mkMerge [
-    {
-      environment.systemPackages = [ firmware ];
+  config = lib.mkIf (cfg.devices != { }) (
+    lib.mkMerge [
+      {
+        environment.systemPackages = [ firmware ];
 
-      # Wired Logitech mice re-enumerate for DFU, which fwupd does not expect.
-      services.fwupd.package = pkgs.fwupd.overrideAttrs (old: {
-        patches = old.patches or [ ] ++ [ ./fwupd-logitech-usb.patch ];
-      });
-    }
+        # Wired Logitech mice re-enumerate for DFU, which fwupd does not expect.
+        services.fwupd.package = pkgs.fwupd.overrideAttrs (old: {
+          patches = old.patches or [ ] ++ [ ./fwupd-logitech-usb.patch ];
+        });
+      }
 
-    # The PSP bootloader only takes a VBIOS update until a driver loads its
-    # secure OS. The firmware command adds a one-shot boot entry with the
-    # flashBoot params, which keeps the GPU on pci-stub and stops short of
-    # the desktop. The flash then reboots into the default entry.
-    (lib.mkIf (gpus != [ ]) {
-      systemd.targets.${flashBoot} = {
-        description = "Firmware flash boot";
-        requires = [ "multi-user.target" ];
-        wants = [ "${flashBoot}.service" ];
-        after = [ "multi-user.target" ];
-        unitConfig.AllowIsolate = true;
-      };
-
-      systemd.services.${flashBoot} = {
-        description = "Flash pending firmware";
-        after = [ "multi-user.target" ];
-        unitConfig = {
-          SuccessAction = "reboot";
-          FailureAction = "reboot";
+      # The PSP bootloader only takes a VBIOS update until a driver loads its
+      # secure OS. The firmware command adds a one-shot boot entry with the
+      # flashBoot params, which keeps the GPU on pci-stub and stops short of
+      # the desktop. The flash then reboots into the default entry.
+      (lib.mkIf (gpus != [ ]) {
+        systemd.targets.${flashBoot} = {
+          description = "Firmware flash boot";
+          requires = [ "multi-user.target" ];
+          wants = [ "${flashBoot}.service" ];
+          after = [ "multi-user.target" ];
+          unitConfig.AllowIsolate = true;
         };
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = "${lib.getExe firmware} run-pending";
-          StandardOutput = "journal+console";
-          StandardError = "journal+console";
-          # A killed stream leaves the inactive slot invalid, never the
-          # active one, so the bound only has to catch a hung bootloader.
-          TimeoutStartSec = "2h";
+
+        systemd.services.${flashBoot} = {
+          description = "Flash pending firmware";
+          after = [ "multi-user.target" ];
+          unitConfig = {
+            SuccessAction = "reboot";
+            FailureAction = "reboot";
+          };
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${lib.getExe firmware} run-pending";
+            StandardOutput = "journal+console";
+            StandardError = "journal+console";
+            # A killed stream leaves the inactive slot invalid, never the
+            # active one, so the bound only has to catch a hung bootloader.
+            TimeoutStartSec = "2h";
+          };
         };
-      };
-    })
-  ];
+      })
+    ]
+  );
 }
