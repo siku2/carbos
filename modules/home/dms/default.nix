@@ -64,7 +64,7 @@ let
   enabled = lib.filterAttrs (_: plugin: plugin.enable) cfg.plugins;
 
   settingsFile = pkgs.callPackage ./settings.nix {
-    src = "${osConfig.programs.dux-shell.package.src}/quickshell";
+    src = "${cfg.package.src}/quickshell";
     declared = {
       inherit (cfg) settings bars;
       pluginWidgets = lib.attrNames (
@@ -98,6 +98,15 @@ let
 in
 {
   options.carbos.dms = {
+    enable = lib.mkEnableOption "managing the settings of DMS";
+
+    package = mkOption {
+      type = types.package;
+      default = osConfig.programs.dux-shell.package;
+      defaultText = lib.literalExpression "osConfig.programs.dux-shell.package";
+      description = "The installed DMS. Settings are checked against its source.";
+    };
+
     settings = mkOption {
       inherit (json) type;
       default = { };
@@ -117,7 +126,7 @@ in
     };
   };
 
-  config = {
+  config = lib.mkIf cfg.enable {
     # Read-only on purpose. DMS keeps changes made in its settings until it
     # restarts and offers to copy them.
     xdg.configFile = lib.mapAttrs' (

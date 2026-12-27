@@ -1,7 +1,7 @@
 {
-  imports = [ ./module.nix ];
-
   carbos.dms = {
+    enable = true;
+
     settings = {
       appIdSubstitutions = [ ];
       # The floating rule ships with the seeded niri fragments.
