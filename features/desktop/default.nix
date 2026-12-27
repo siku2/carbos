@@ -1,7 +1,6 @@
 {
   flake.modules.nixos.desktop.imports = [
     ./audio.nix
-    ./default-apps.nix
     ./dms/nixos.nix
     ./fonts.nix
     ./niri/nixos.nix
