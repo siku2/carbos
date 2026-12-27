@@ -1,6 +1,8 @@
 { pkgs, ... }:
 {
   carbos.waydroid = {
+    enable = true;
+
     overlays = [ "com.android.internal.systemui.navbar.gestural" ];
     apps = [ pkgs.home-assistant-android ];
     inputDevices.power = "/dev/input/by-path/platform-LNXPWRBN:00-event";

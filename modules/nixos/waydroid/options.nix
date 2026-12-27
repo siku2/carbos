@@ -4,6 +4,8 @@ let
 in
 {
   options.carbos.waydroid = {
+    enable = lib.mkEnableOption "Android as the session on tty1";
+
     user = mkOption {
       type = types.str;
       default = config.carbos.user.login;
