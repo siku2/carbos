@@ -27,7 +27,6 @@
     kernel
     kicad
     nix
-    plotter
     remote
     shell
     system
