@@ -9,7 +9,6 @@
   flake.modules.darwin.system.imports = [
     ./darwin.nix
     ./fonts.nix
-    ./pmset.nix
     ./revision.nix
   ];
 }

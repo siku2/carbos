@@ -1,6 +1,6 @@
 { config, lib, ... }:
 let
-  cfg = config.pmset;
+  cfg = config.carbos.pmset;
 
   settingsType =
     with lib.types;
@@ -23,7 +23,7 @@ let
     '';
 in
 {
-  options.pmset = {
+  options.carbos.pmset = {
     enable = lib.mkEnableOption "managing all pmset settings. Anything not declared is reset to the macOS default on activation";
 
     all = lib.mkOption {

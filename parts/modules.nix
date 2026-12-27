@@ -17,6 +17,6 @@ in
   # configures them.
   flake.modules = {
     nixos.carbos.imports = [ home ] ++ modulesIn ../modules/nixos;
-    darwin.carbos = home;
+    darwin.carbos.imports = [ home ] ++ modulesIn ../modules/darwin;
   };
 }

@@ -24,7 +24,7 @@
     ];
   };
 
-  pmset = {
+  carbos.pmset = {
     enable = true;
     ac.sleep = 0;
   };
