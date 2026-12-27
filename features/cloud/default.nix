@@ -1,6 +1,3 @@
 {
-  flake.modules.homeManager.cloud.imports = [
-    ./mounts.nix
-    ./nextcloud/home.nix
-  ];
+  flake.modules.homeManager.cloud = ./nextcloud.nix;
 }

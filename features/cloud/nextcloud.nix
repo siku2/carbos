@@ -5,8 +5,6 @@
   ...
 }:
 {
-  imports = [ ./module.nix ];
-
   carbos.nextcloud = {
     accounts = {
       bg12.server = "https://cloud.bg12.ch";

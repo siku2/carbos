@@ -7,10 +7,12 @@
 let
   inherit (lib) mkOption types;
 
+  cfg = config.carbos.cloud;
+
   dir = "Cloud";
   mountRoot = "${config.xdg.stateHome}/cloud";
 
-  secretspecManifest = ../../secretspec.toml;
+  secretspecManifest = ../../../secretspec.toml;
   secretspec = lib.getExe pkgs.secretspec;
   rclone = lib.getExe pkgs.rclone;
   fusermount = "/run/wrappers/bin/fusermount3";
@@ -95,7 +97,7 @@ in
     description = "Remote storage, each linked at ~/Cloud/<name>.";
   };
 
-  config = {
+  config = lib.mkIf (cfg.mounts != { }) {
     home.packages = [ pkgs.rclone ];
 
     home.file = lib.mapAttrs' (
@@ -103,12 +105,12 @@ in
       lib.nameValuePair "${dir}/${name}" {
         source = config.lib.file.mkOutOfStoreSymlink "${mountRoot}/${name}";
       }
-    ) config.carbos.cloud.mounts;
+    ) cfg.mounts;
 
     gtk.gtk3.bookmarks = lib.mkAfter [ "file://${config.home.homeDirectory}/${dir}" ];
 
     systemd.user.services = lib.mapAttrs' (
       name: mount: lib.nameValuePair "cloud-${name}" (mountService name mount)
-    ) config.carbos.cloud.mounts;
+    ) cfg.mounts;
   };
 }
