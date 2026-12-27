@@ -29,6 +29,7 @@
         firefox-bin-unwrapped
         gcx
         google-chrome
+        kache
         opencode
         rust-analyzer
         secretspec

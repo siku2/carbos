@@ -4,4 +4,6 @@
     packages = [ pkgs.cargo-clean-all ];
     shellAliases.xtask = "cargo run --quiet --bin xtask --";
   };
+
+  carbos.cargo.enable = true;
 }
