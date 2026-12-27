@@ -9,7 +9,7 @@
     };
   };
 
-  rdp.connections.enif = {
+  carbos.rdp.connections.enif = {
     "full address" = "enif.pegasus.inomo.tech";
     username = "Administrator";
   };

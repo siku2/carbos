@@ -1,6 +1,6 @@
 { config, lib, ... }:
 let
-  cfg = config.rdp;
+  cfg = config.carbos.rdp;
 
   # .rdp settings are "name:type:value", where type is i (integer) or s (string).
   toRdp =
@@ -18,7 +18,7 @@ let
     );
 in
 {
-  options.rdp = {
+  options.carbos.rdp = {
     directory = lib.mkOption {
       type = lib.types.str;
       default = "RDP";

@@ -7,8 +7,5 @@
 
   flake.modules.darwin.remote.home-manager.sharedModules = [ ./home-darwin.nix ];
 
-  flake.modules.homeManager.remote.imports = [
-    ./rdp.nix
-    ./ssh.nix
-  ];
+  flake.modules.homeManager.remote = ./ssh.nix;
 }
