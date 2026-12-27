@@ -19,7 +19,6 @@
     agents
     ardour
     cloud
-    cooling
     desktop
     dev
     firefox
@@ -33,7 +32,6 @@
     plotter
     remote
     shell
-    sxlink
     system
     vault
     vesktop

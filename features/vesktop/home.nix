@@ -1,7 +1,7 @@
 {
-  imports = [ ./module.nix ];
-
   carbos.vesktop = {
+    enable = true;
+
     discordBranch = "stable";
     minimizeToTray = true;
     arRPC = true;

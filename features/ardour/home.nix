@@ -1,8 +1,8 @@
 { config, pkgs, ... }:
 {
-  imports = [ ./module.nix ];
-
   carbos.ardour = {
+    enable = true;
+
     plugins = with pkgs; [
       lsp-plugins
       x42-plugins

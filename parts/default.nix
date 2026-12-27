@@ -6,6 +6,7 @@
     ./hosts.nix
     ./installer.nix
     ./lib.nix
+    ./modules.nix
     ./registry.nix
     ./treefmt.nix
     ./typescript.nix

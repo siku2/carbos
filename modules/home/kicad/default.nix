@@ -55,6 +55,8 @@ let
 in
 {
   options.carbos.kicad = {
+    enable = lib.mkEnableOption "KiCad";
+
     package = lib.mkPackageOption pkgs "kicad" { };
 
     graphics = {
@@ -71,7 +73,7 @@ in
     '';
   };
 
-  config = {
+  config = lib.mkIf cfg.enable {
     home.packages = [ cfg.package ];
 
     # KiCad rewrites its settings files, so the keys are merged in on every

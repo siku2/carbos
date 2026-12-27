@@ -77,6 +77,8 @@ let
 in
 {
   options.carbos.vesktop = {
+    enable = lib.mkEnableOption "Vesktop";
+
     package = lib.mkPackageOption pkgs "vesktop" { };
 
     discordBranch = setting (types.enum [
@@ -140,7 +142,7 @@ in
       };
   };
 
-  config = {
+  config = lib.mkIf cfg.enable {
     home.packages = [ cfg.package ];
 
     # Read-only on purpose. Changes made in the app last until it restarts.
