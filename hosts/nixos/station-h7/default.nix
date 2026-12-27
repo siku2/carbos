@@ -27,7 +27,6 @@
     git
     kernel
     kicad
-    mic
     nix
     plotter
     remote
