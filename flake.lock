@@ -145,17 +145,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1796903386,
-        "narHash": "sha256-egD9T3rXk9LXRHihi+2J2pe66Ae65XRSG32UB+qqeY4=",
+        "lastModified": 1798431695,
+        "narHash": "sha256-Nc47we9ZfbdUn09XV/4r5mX7Rpel9srjSOsTrnasezc=",
         "ref": "refs/heads/main",
-        "rev": "5a17043a136af0988e969bd4d1ca7d02707a2c83",
-        "revCount": 34,
+        "rev": "c00e8158d1fcaaae6cf339ec3f772e8574f7cb94",
+        "revCount": 36,
         "type": "git",
-        "url": "https://codeberg.org/inomotech/lux"
+        "url": "https://git.inomo.app/inonix/lux"
       },
       "original": {
         "type": "git",
-        "url": "https://codeberg.org/inomotech/lux"
+        "url": "https://git.inomo.app/inonix/lux"
       }
     },
     "nix-darwin": {
