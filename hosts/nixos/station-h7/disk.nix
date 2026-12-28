@@ -55,7 +55,6 @@ in
                   mountpoint = "${home}/Projects";
                   mountOptions = [
                     "compress=zstd"
-                    "noatime"
                     "x-gvfs-hide"
                   ];
                 };
