@@ -46,7 +46,6 @@ in
                   mountpoint = "/home";
                   mountOptions = [
                     "compress=zstd"
-                    "noatime"
                   ];
                 };
               };
