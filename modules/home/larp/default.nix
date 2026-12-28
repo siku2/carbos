@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  osConfig,
   pkgs,
   ...
 }:
@@ -20,7 +21,7 @@ let
 
   package = pkgs.larp.override {
     inherit linuxEnv;
-    steam-run = config.programs.steam.package.run;
+    steam-run = osConfig.programs.steam.package.run;
   };
 in
 {
@@ -40,7 +41,7 @@ in
     };
   };
 
-  config.environment.systemPackages = lib.mkIf cfg.enable (
+  config.home.packages = lib.mkIf cfg.enable (
     [
       package
     ]

@@ -26,6 +26,11 @@
   # HiDPI then exceeds the GPU's 16384 px limit and KiCad drops to software.
   carbos.kicad.graphics.antialiasing = "none";
 
+  carbos.larp = {
+    game = "/games/gta6/game/game_scarlett_master.exe";
+    home = "/games/gta6/larp";
+  };
+
   carbos.ardour.appearance.fontScale = 150;
 
   carbos.plotter.port = "/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A104ADD8-if00-port0";
