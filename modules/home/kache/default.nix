@@ -56,6 +56,9 @@ in
     xdg.configFile."kache/config.toml".source = toml.generate "kache-config.toml" settings;
 
     # RUSTC_WRAPPER would only reach login shells.
-    carbos.cargo.build.rustcWrapper = lib.getExe cfg.package;
+    carbos.cargo = {
+      enable = true;
+      build.rustcWrapper = lib.getExe cfg.package;
+    };
   };
 }
