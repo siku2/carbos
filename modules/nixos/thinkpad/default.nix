@@ -17,6 +17,7 @@ in
       example = {
         AdaptiveThermalManagementAC = "MaximizePerformance";
       };
+      description = "BIOS settings to apply at boot, named as in ${attrs}.";
     };
 
     batteryChargeLimit = lib.mkOption {

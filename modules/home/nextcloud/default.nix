@@ -17,6 +17,7 @@ let
         server = mkOption {
           type = types.str;
           example = "https://cloud.example.com";
+          description = "Base URL of the server, without a trailing slash.";
         };
 
         userId = mkOption {
@@ -84,16 +85,19 @@ in
     accounts = mkOption {
       type = types.attrsOf (types.submodule account);
       default = { };
+      description = "Nextcloud accounts. Each one's files are mounted and its calendars synced.";
     };
 
     defaultCalendar = {
       account = mkOption {
         type = types.enum (lib.attrNames cfg.accounts);
+        description = "Name of the account in carbos.nextcloud.accounts that new events go to.";
       };
 
       collection = mkOption {
         type = types.str;
         default = "personal";
+        description = "ID of the calendar in that account.";
       };
     };
   };

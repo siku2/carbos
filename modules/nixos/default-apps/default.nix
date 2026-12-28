@@ -28,6 +28,7 @@ let
           type = types.package;
           default = pkgs.${name};
           defaultText = lib.literalExpression "pkgs.${name}";
+          description = "Package that provides the app. It has to declare its desktopEntries.";
         };
 
         desktopEntry = mkOption {

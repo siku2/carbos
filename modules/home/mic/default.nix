@@ -21,7 +21,12 @@ let
   db = description: option types.float "${description} in dB.";
   ms = description: option types.float "${description} in ms.";
 
-  plugin = options: mkOption { type = types.submodule { inherit options; }; };
+  plugin =
+    description: options:
+    mkOption {
+      inherit description;
+      type = types.submodule { inherit options; };
+    };
 
   # In the order of the LSP enum values.
   enums = {
@@ -57,7 +62,7 @@ let
   };
 
   plugins = {
-    filter = plugin {
+    filter = plugin "Equalizer filter." {
       type = option (types.enum enums.filterType) "Filter type.";
       slope = option (types.enum enums.slope) "Filter slope.";
       frequency = option types.float "Frequency in Hz.";
@@ -65,14 +70,14 @@ let
       quality = option types.float "Quality factor on the LSP scale.";
     };
 
-    deepfilternet = plugin {
+    deepfilternet = plugin "DeepFilterNet noise suppression." {
       attenuation-limit = db "Most noise reduction";
       min-processing-threshold = db "SNR below which only noise is attenuated";
       max-erb-processing-threshold = db "SNR above which the ERB stage is skipped";
       max-df-processing-threshold = db "SNR above which the DF stage is skipped";
     };
 
-    gate = plugin {
+    gate = plugin "Noise gate." {
       attack = ms "Attack";
       release = ms "Release";
       curve-threshold = db "Threshold";
@@ -88,7 +93,7 @@ let
       };
     };
 
-    limiter = plugin {
+    limiter = plugin "Peak limiter." {
       threshold = db "Threshold";
       attack = ms "Attack";
       release = ms "Release";

@@ -36,7 +36,10 @@ let
       type = types.listOf (
         types.submodule {
           options = {
-            temp = mkOption { type = types.int; };
+            temp = mkOption {
+              type = types.int;
+              description = "Temperature in degrees Celsius.";
+            };
             speed = mkOption {
               type = types.ints.between 0 100;
               description = "Percent of the range from minPwm to maxPwm.";
@@ -44,6 +47,7 @@ let
           };
         }
       );
+      description = "Points of the curve. fan2go interpolates between them.";
     };
   };
 
@@ -99,16 +103,19 @@ in
     sensors = mkOption {
       type = types.attrsOf (types.submodule sensor);
       default = { };
+      description = "Temperature sensors, by name.";
     };
 
     curves = mkOption {
       type = types.attrsOf (types.submodule curve);
       default = { };
+      description = "Fan speeds by temperature, by name.";
     };
 
     fans = mkOption {
       type = types.attrsOf (types.submodule fan);
       default = { };
+      description = "Fans to control, by name. fan2go only runs if there are any.";
     };
   };
 

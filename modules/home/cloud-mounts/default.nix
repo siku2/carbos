@@ -19,6 +19,7 @@ let
   webdav = {
     url = mkOption {
       type = types.str;
+      description = "WebDAV URL of the directory to mount.";
     };
     vendor = mkOption {
       type = types.enum [
@@ -32,9 +33,11 @@ let
         "other"
       ];
       default = "other";
+      description = "Server software, which rclone adapts to.";
     };
     user = mkOption {
       type = types.str;
+      description = "Login name.";
     };
     passwordSecret = mkOption {
       type = types.str;
