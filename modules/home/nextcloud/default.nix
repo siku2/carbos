@@ -9,7 +9,6 @@ let
   inherit (lib) mkOption types;
 
   cfg = config.carbos.nextcloud;
-  secretspecManifest = ../../../secretspec.toml;
 
   account =
     { name, config, ... }:
@@ -57,7 +56,7 @@ let
       passwordCommand = [
         (lib.getExe pkgs.secretspec)
         "--file"
-        "${secretspecManifest}"
+        "${config.carbos.cloud.secretspecManifest}"
         "get"
         account.passwordSecret
         "--caller"

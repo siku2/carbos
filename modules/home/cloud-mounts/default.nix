@@ -12,7 +12,6 @@ let
   dir = "Cloud";
   mountRoot = "${config.xdg.stateHome}/cloud";
 
-  secretspecManifest = ../../../secretspec.toml;
   secretspec = lib.getExe pkgs.secretspec;
   rclone = lib.getExe pkgs.rclone;
   fusermount = "/run/wrappers/bin/fusermount3";
@@ -51,7 +50,7 @@ let
       export RCLONE_CONFIG_REMOTE_URL=${lib.escapeShellArg mount.webdav.url}
       export RCLONE_CONFIG_REMOTE_VENDOR=${mount.webdav.vendor}
       export RCLONE_CONFIG_REMOTE_USER=${lib.escapeShellArg mount.webdav.user}
-      password=$(${secretspec} --file ${secretspecManifest} get ${mount.webdav.passwordSecret} \
+      password=$(${secretspec} --file ${cfg.secretspecManifest} get ${mount.webdav.passwordSecret} \
         --caller cloud-${name} \
         --reason "rclone needs the password to mount ${name}")
       RCLONE_CONFIG_REMOTE_PASS=$(printf '%s' "$password" | ${rclone} obscure -)
@@ -91,10 +90,18 @@ let
   };
 in
 {
-  options.carbos.cloud.mounts = mkOption {
-    type = types.attrsOf (types.submodule { options = { inherit webdav; }; });
-    default = { };
-    description = "Remote storage, each linked at ~/Cloud/<name>.";
+  options.carbos.cloud = {
+    mounts = mkOption {
+      type = types.attrsOf (types.submodule { options = { inherit webdav; }; });
+      default = { };
+      description = "Remote storage, each linked at ~/Cloud/<name>.";
+    };
+
+    secretspecManifest = mkOption {
+      type = types.path;
+      example = lib.literalExpression "./secretspec.toml";
+      description = "The secretspec manifest that declares the password secrets.";
+    };
   };
 
   config = lib.mkIf (cfg.mounts != { }) {

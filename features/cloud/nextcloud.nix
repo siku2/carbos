@@ -5,6 +5,8 @@
   ...
 }:
 {
+  carbos.cloud.secretspecManifest = ../../secretspec.toml;
+
   carbos.nextcloud = {
     accounts = {
       bg12.server = "https://cloud.bg12.ch";
