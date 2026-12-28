@@ -44,8 +44,9 @@ in
     };
 
     clean.idleTargetDays = setting types.ints.positive ''
-      Delete target directories that no build has used for this many days, also
-      those that were not built through kache. Off by default.
+      Delete target directories in which nothing was compiled for this many
+      days. Builds that are already up to date don't count as use. Off by
+      default.
     '';
   };
 
