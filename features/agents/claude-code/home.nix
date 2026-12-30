@@ -82,6 +82,25 @@ let
       fi
     '';
   };
+
+  # Atuin generates a random key if none exists, so wait for the seeded one.
+  recordCommand = pkgs.writeShellScript "claude-atuin-hook" ''
+    if [[ -e ${config.xdg.dataHome}/atuin/key ]]; then
+      exec ${lib.getExe config.programs.atuin.package} hook claude-code
+    fi
+  '';
+
+  recordCommandHooks = [
+    {
+      matcher = "^Bash$";
+      hooks = [
+        {
+          type = "command";
+          command = "${recordCommand}";
+        }
+      ];
+    }
+  ];
 in
 {
   home.file."${config.programs.claude-code.configDir}/settings.json".source =
@@ -114,17 +133,22 @@ in
         sessionUrl = false;
       };
       permissions.defaultMode = "auto";
-      hooks.PermissionRequest = [
-        {
-          matcher = "Bash";
-          hooks = [
-            {
-              type = "command";
-              command = lib.getExe denyPromptsInBypass;
-            }
-          ];
-        }
-      ];
+      hooks = {
+        PreToolUse = recordCommandHooks;
+        PostToolUse = recordCommandHooks;
+        PostToolUseFailure = recordCommandHooks;
+        PermissionRequest = [
+          {
+            matcher = "Bash";
+            hooks = [
+              {
+                type = "command";
+                command = lib.getExe denyPromptsInBypass;
+              }
+            ];
+          }
+        ];
+      };
       askUserQuestionTimeout = "10m";
       cleanupPeriodDays = 180;
       enableArtifact = false;
