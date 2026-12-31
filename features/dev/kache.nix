@@ -5,8 +5,10 @@
 
     store = {
       path = "${config.carbos.user.projectsDirectory}/.kache";
-      maxSize = "50GiB";
+      maxSize = "100GiB";
     };
     clean.idleTargetDays = 14;
+    cacheExecutables = false;
+    explainMiss = true;
   };
 }

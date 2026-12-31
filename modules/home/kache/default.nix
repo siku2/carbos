@@ -24,6 +24,8 @@ let
       local_store = cfg.store.path;
       local_max_size = cfg.store.maxSize;
       auto_clean_idle_targets_days = cfg.clean.idleTargetDays;
+      cache_executables = cfg.cacheExecutables;
+      explain_miss = cfg.explainMiss;
     };
   };
 in
@@ -42,6 +44,16 @@ in
         Size limit of the store. Target directories do not count towards it.
       '';
     };
+
+    cacheExecutables = setting types.bool ''
+      Cache binaries, examples and test executables. They are large and rarely
+      reused. Kache caches them by default on Linux and macOS.
+    '';
+
+    explainMiss = setting types.bool ''
+      Record why a crate missed the cache, for `kache explain`. Costs one read
+      of the event log per miss.
+    '';
 
     clean.idleTargetDays = setting types.ints.positive ''
       Delete target directories in which nothing was compiled for this many
